@@ -53,7 +53,9 @@ const Community = () => {
     loading: sessionsLoading, 
     joinSession,
     refetch: refetchSessions,
-  } = useSessions({ excludeJoined: false });
+    loadAll: loadAllSessions,
+    hasMore: hasMoreSessions,
+  } = useSessions({ excludeJoined: false, pageSize: 12 });
   
   const { 
     sessions: followingSessions, 
@@ -68,10 +70,13 @@ const Community = () => {
     loading: groupsLoading, 
     joinGroup,
     refetch: refetchGroups,
+    loadAll: loadAllGroups,
+    hasMore: hasMoreGroups,
   } = useGroups();
 
-  const { events, loading: eventsLoading } = useEvents();
-  const { courses, loading: coursesLoading } = useCourses();
+  const { events, loading: eventsLoading } = useEvents(undefined, { pageSize: 12 });
+  const { courses, loading: coursesLoading } = useCourses(undefined, { pageSize: 12 });
+
   
   const { 
     search, 
