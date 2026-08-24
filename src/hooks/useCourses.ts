@@ -41,31 +41,49 @@ export interface CourseWithDetails {
   group_verified?: boolean;
 }
 
-async function fetchCourses(userId: string | undefined, groupId?: string) {
+const COURSE_COLUMNS =
+  "id, title, description, course_type, start_date, end_date, location, latitude, longitude, max_participants, is_paid, creator_id, group_id, is_public, status, cover_image_url, contact_email, contact_phone, contact_url, created_at";
+
+async function fetchCoursesPage(
+  userId: string | undefined,
+  groupId: string | undefined,
+  pageSize: number,
+  pageParam: number,
+) {
+  const from = pageParam * pageSize;
   let query = supabase
     .from("courses")
-    .select("*")
+    .select(sel(COURSE_COLUMNS))
     .eq("status", "active")
     .gte("end_date", new Date().toISOString().split("T")[0])
     .order("start_date", { ascending: true })
-    .limit(30);
+    .range(from, from + pageSize - 1);
 
   if (groupId) {
     query = query.eq("group_id", groupId);
   }
 
-  const { data: courses, error } = await query;
+  const { data, error } = await query;
   if (error) throw error;
-  if (!courses || courses.length === 0) return [];
+  const courses = (data ?? []) as any[];
+  if (courses.length === 0) return [];
 
   const creatorIds = [...new Set(courses.map(c => c.creator_id))];
   const courseIds = courses.map(c => c.id);
-  const groupIds = [...new Set(courses.map(c => c.group_id).filter((g): g is string => !!g))];
+  const groupIds = [...new Set(courses.map(c => c.group_id).filter((g: any): g is string => !!g))];
 
-  const [profilesRes, rolesRes, participantsRes, groupsRes] = await Promise.all([
+  const [profilesRes, rolesRes, countsRes, myPartsRes, groupsRes] = await Promise.all([
     supabase.from("profiles").select("user_id, name, last_name, avatar_url").in("user_id", creatorIds),
     supabase.from("user_roles").select("user_id, role").in("user_id", creatorIds),
-    supabase.from("course_participants").select("course_id, user_id, status").in("course_id", courseIds).in("status", ["pending", "confirmed"]),
+    supabase.rpc("course_participant_counts", { _ids: courseIds }),
+    userId
+      ? supabase
+          .from("course_participants")
+          .select("course_id, status")
+          .in("course_id", courseIds)
+          .eq("user_id", userId)
+          .in("status", ["pending", "confirmed"])
+      : Promise.resolve({ data: [] as any[] }),
     groupIds.length > 0
       ? supabase.from("groups").select("id, name, avatar_url, verified").in("id", groupIds)
       : Promise.resolve({ data: [] as any[] }),
@@ -79,11 +97,11 @@ async function fetchCourses(userId: string | undefined, groupId?: string) {
   rolesRes.data?.forEach(r => { if (r.role === "instructor" || r.role === "admin") instructors.add(r.user_id); });
 
   const counts: Record<string, number> = {};
+  ((countsRes as any).data as any[] | null)?.forEach(c => { counts[c.course_id] = c.confirmed_count ?? 0; });
+
   const userStatus: Record<string, string> = {};
-  participantsRes.data?.forEach(p => {
-    if (p.status === "confirmed") counts[p.course_id] = (counts[p.course_id] || 0) + 1;
-    if (userId && p.user_id === userId) userStatus[p.course_id] = p.status;
-  });
+  ((myPartsRes as any).data as any[] | null)?.forEach(p => { userStatus[p.course_id] = p.status; });
+
 
   const groups: Record<string, { name: string; avatar_url: string | null; verified: boolean }> = {};
   (groupsRes.data as any[] | null)?.forEach(g => {
