@@ -123,6 +123,7 @@ const translations = {
     uploadCertificate: "Carica certificato (opzionale)",
     next: "Avanti",
     back: "Indietro",
+    loadMore: "Carica altri",
     complete: "Completa",
     skip: "Salta",
     
