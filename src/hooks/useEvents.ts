@@ -190,16 +190,23 @@ export const useEvents = (groupId?: string, options: { pageSize?: number } = {})
 
 
   useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const invalidate = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        queryClient.invalidateQueries({ queryKey: ["events"] });
+      }, 400);
+    };
+
     const channel = supabase
       .channel("event-updates")
-      .on("postgres_changes", { event: "*", schema: "public", table: "events" }, () => {
-        queryClient.invalidateQueries({ queryKey: ["events"] });
-      })
-      .on("postgres_changes", { event: "*", schema: "public", table: "event_participants" }, () => {
-        queryClient.invalidateQueries({ queryKey: ["events"] });
-      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "events" }, invalidate)
+      .on("postgres_changes", { event: "*", schema: "public", table: "event_participants" }, invalidate)
       .subscribe();
-    return () => { supabase.removeChannel(channel); };
+    return () => {
+      if (timer) clearTimeout(timer);
+      supabase.removeChannel(channel);
+    };
   }, [queryClient]);
 
   const joinEvent = async (eventId: string) => {
@@ -223,5 +230,15 @@ export const useEvents = (groupId?: string, options: { pageSize?: number } = {})
     return { error };
   };
 
-  return { events, loading, error: error as Error | null, joinEvent, leaveEvent };
+  return {
+    events,
+    loading,
+    error: error as Error | null,
+    hasMore: !!hasNextPage,
+    loadMore: fetchNextPage,
+    loadAll,
+    isLoadingMore: isFetchingNextPage,
+    joinEvent,
+    leaveEvent,
+  };
 };
