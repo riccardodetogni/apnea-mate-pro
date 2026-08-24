@@ -136,6 +136,7 @@ const Groups = () => {
               />
             </div>
           ))}
+          <LoadMore hasMore={hasMore} isLoading={isLoadingMore} onLoadMore={loadMore} />
         </div>
       )}
     </AppLayout>
