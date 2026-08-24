@@ -1508,6 +1508,7 @@ const translations = {
     uploadCertificate: "Upload certificate (optional)",
     next: "Next",
     back: "Back",
+    loadMore: "Load more",
     complete: "Complete",
     skip: "Skip",
     
