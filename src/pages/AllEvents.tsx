@@ -64,6 +64,7 @@ const AllEvents = () => {
             onAction={canCreateEvents ? () => navigate("/create/event") : undefined}
           />
         )}
+        <LoadMore hasMore={hasMore} isLoading={isLoadingMore} onLoadMore={loadMore} />
       </div>
     </AppLayout>
   );
