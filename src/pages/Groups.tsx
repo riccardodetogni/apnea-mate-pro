@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { GroupCard } from "@/components/community/GroupCard";
@@ -11,15 +11,22 @@ import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Plus, Loader2, Search } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { LoadMore } from "@/components/common/LoadMore";
 
 const Groups = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
   const { toast } = useToast();
-  const { groups, loading, joinGroup } = useGroups();
+  const { groups, loading, joinGroup, hasMore, loadMore, loadAll, isLoadingMore } = useGroups();
   
   const [filter, setFilter] = useState<GroupFilter>("all");
   const [searchQuery, setSearchQuery] = useState("");
+
+  // Search and filters run client-side, so they need the whole list
+  const filtersActive = filter !== "all" || searchQuery.trim().length > 0;
+  useEffect(() => {
+    if (filtersActive && hasMore) loadAll();
+  }, [filtersActive, hasMore, loadAll]);
 
   const handleJoinGroup = async (groupId: string) => {
     if (!user) {
