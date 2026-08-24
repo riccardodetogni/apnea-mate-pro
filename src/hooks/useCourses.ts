@@ -1,8 +1,12 @@
-import { useEffect } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useRef } from "react";
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { fullName } from "@/lib/format";
+
+const sel = (s: string): string => s;
+
+export const COURSES_PAGE_SIZE = 24;
 
 
 export interface CourseWithDetails {
