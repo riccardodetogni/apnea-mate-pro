@@ -1,10 +1,13 @@
-import { useEffect } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useRef } from "react";
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { mapSessionType, mapEnvironmentType } from "@/lib/i18n";
 import { fullName } from "@/lib/format";
 
+const sel = (s: string): string => s;
+
+export const SESSIONS_PAGE_SIZE = 24;
 
 export interface Session {
   id: string;
@@ -112,9 +115,22 @@ const mapLevelToType = (level: string): "beginner" | "intermediate" | "advanced"
 interface UseSessionsOptions {
   excludeJoined?: boolean;
   filterByFollowing?: boolean;
+  /** Number of sessions fetched per page. */
+  pageSize?: number;
 }
 
-async function fetchSessionsData(user: { id: string } | null, excludeJoined: boolean, filterByFollowing: boolean) {
+const SESSION_COLUMNS =
+  "id, creator_id, spot_id, title, description, session_type, level, date_time, duration_minutes, max_participants, is_public, status, created_at, cover_image_url, group_id, is_paid, spot:spots(id, name, environment_type, location, latitude, longitude, cover_image_url)";
+
+async function fetchSessionsPage(
+  user: { id: string } | null,
+  excludeJoined: boolean,
+  filterByFollowing: boolean,
+  pageSize: number,
+  pageParam: number,
+) {
+  if (filterByFollowing && !user) return [];
+
   let followingIds: string[] = [];
   if (filterByFollowing && user) {
     const { data: followsData } = await supabase
@@ -122,111 +138,87 @@ async function fetchSessionsData(user: { id: string } | null, excludeJoined: boo
       .select("following_id")
       .eq("follower_id", user.id);
     followingIds = followsData?.map(f => f.following_id) || [];
-    
+
     if (followingIds.length === 0) {
       return [];
     }
   }
 
+  const from = pageParam * pageSize;
   let query = supabase
     .from("sessions")
-    .select(`
-      *,
-      spot:spots(id, name, environment_type, location, latitude, longitude, cover_image_url)
-    `)
+    .select(sel(SESSION_COLUMNS))
     .eq("status", "active")
     .gte("date_time", new Date().toISOString())
     .order("date_time", { ascending: true })
-    .limit(30);
+    .range(from, from + pageSize - 1);
 
   if (filterByFollowing && followingIds.length > 0) {
     query = query.in("creator_id", followingIds);
   }
 
-  const { data: sessionsData, error: sessionsError } = await query;
+  const { data, error: sessionsError } = await query;
   if (sessionsError) throw sessionsError;
+  const sessionsData = (data ?? []) as any[];
+  if (sessionsData.length === 0) return [];
 
-  const creatorIds = [...new Set(sessionsData?.map(s => s.creator_id) || [])];
-  const groupIds = [...new Set((sessionsData || []).map(s => (s as any).group_id).filter((g: any): g is string => !!g))];
-  
-  let creatorProfiles: Record<string, { name: string; last_name: string | null; avatar_url: string | null; user_id: string }> = {};
-  let creatorRoles: Record<string, string> = {};
+  const creatorIds = [...new Set(sessionsData.map(s => s.creator_id))];
+  const groupIds = [...new Set(sessionsData.map(s => s.group_id).filter((g: any): g is string => !!g))];
+  const sessionIds = sessionsData.map(s => s.id);
+
+  const [profilesRes, rolesRes, groupsRes, countsRes, myPartsRes] = await Promise.all([
+    supabase.from("profiles").select("user_id, name, last_name, avatar_url").in("user_id", creatorIds),
+    supabase.from("user_roles").select("user_id, role").in("user_id", creatorIds),
+    groupIds.length > 0
+      ? supabase.from("groups").select("id, name, avatar_url, verified").in("id", groupIds)
+      : Promise.resolve({ data: [] as any[] }),
+    supabase.rpc("session_participant_counts", { _ids: sessionIds }),
+    user
+      ? supabase
+          .from("session_participants")
+          .select("session_id, status")
+          .in("session_id", sessionIds)
+          .eq("user_id", user.id)
+          .in("status", ["pending", "confirmed"])
+      : Promise.resolve({ data: [] as any[] }),
+  ]);
+
+  const creatorProfiles: Record<string, { name: string; last_name: string | null; avatar_url: string | null; user_id: string }> = {};
+  profilesRes.data?.forEach(p => {
+    creatorProfiles[p.user_id] = { name: p.name, last_name: p.last_name, avatar_url: p.avatar_url, user_id: p.user_id };
+  });
+
+  const creatorRoles: Record<string, string> = {};
+  rolesRes.data?.forEach(r => {
+    const current = creatorRoles[r.user_id];
+    if (!current || (r.role === "instructor" && current !== "admin") || r.role === "admin") {
+      creatorRoles[r.user_id] = r.role;
+    }
+  });
+
   const groupsMap: Record<string, { name: string; avatar_url: string | null; verified: boolean }> = {};
+  (groupsRes.data as any[] | null)?.forEach(g => {
+    groupsMap[g.id] = { name: g.name, avatar_url: g.avatar_url, verified: !!g.verified };
+  });
 
-  if (groupIds.length > 0) {
-    const { data: groupsData } = await supabase
-      .from("groups")
-      .select("id, name, avatar_url, verified")
-      .in("id", groupIds);
-    groupsData?.forEach(g => {
-      groupsMap[g.id] = { name: g.name, avatar_url: g.avatar_url, verified: !!g.verified };
-    });
-  }
-  
-  if (creatorIds.length > 0) {
-    const { data: profilesData } = await supabase
-      .from("profiles")
-      .select("user_id, name, last_name, avatar_url")
-      .in("user_id", creatorIds);
+  const participantCounts: Record<string, number> = {};
+  const reservedCounts: Record<string, number> = {};
+  ((countsRes as any).data as any[] | null)?.forEach(c => {
+    participantCounts[c.session_id] = c.confirmed_count ?? 0;
+    reservedCounts[c.session_id] = c.reserved_count ?? 0;
+  });
 
-    if (profilesData) {
-      profilesData.forEach(p => {
-        creatorProfiles[p.user_id] = { name: p.name, last_name: p.last_name, avatar_url: p.avatar_url, user_id: p.user_id };
-      });
-    }
+  const userParticipations = new Map<string, "pending" | "confirmed">();
+  ((myPartsRes as any).data as any[] | null)?.forEach(p => {
+    userParticipations.set(p.session_id, p.status);
+  });
 
-
-    const { data: rolesData } = await supabase
-      .from("user_roles")
-      .select("user_id, role")
-      .in("user_id", creatorIds);
-
-    if (rolesData) {
-      rolesData.forEach(r => {
-        const current = creatorRoles[r.user_id];
-        if (!current || (r.role === "instructor" && current !== "admin") || (r.role === "admin")) {
-          creatorRoles[r.user_id] = r.role;
-        }
-      });
-    }
-  }
-
-  const sessionIds = sessionsData?.map(s => s.id) || [];
-  let participantCounts: Record<string, number> = {};
-  let reservedCounts: Record<string, number> = {};
-  let userParticipations: Map<string, "pending" | "confirmed"> = new Map();
-
-  if (sessionIds.length > 0) {
-    const { data: participantsData } = await supabase
-      .from("session_participants")
-      .select("session_id, user_id, status")
-      .in("session_id", sessionIds)
-      .in("status", ["pending", "confirmed"]);
-
-    if (participantsData) {
-      participantsData.forEach(p => {
-        if (p.status === "confirmed") {
-          participantCounts[p.session_id] = (participantCounts[p.session_id] || 0) + 1;
-        }
-        // pending + confirmed = reserved capacity (matches DB trigger logic)
-        if (p.status === "pending" || p.status === "confirmed") {
-          reservedCounts[p.session_id] = (reservedCounts[p.session_id] || 0) + 1;
-        }
-        if (user && p.user_id === user.id) {
-          userParticipations.set(p.session_id, p.status as "pending" | "confirmed");
-        }
-      });
-    }
-  }
-
-  let enrichedSessions = sessionsData?.map(session => {
+  let enrichedSessions = sessionsData.map(session => {
     const role = creatorRoles[session.creator_id];
-    let creatorRole: "user" | "instructor" | "instructorF" = "user";
-    if (role === "instructor" || role === "admin") {
-      creatorRole = "instructor";
-    }
+    const creatorRole: "user" | "instructor" | "instructorF" =
+      role === "instructor" || role === "admin" ? "instructor" : "user";
     const participationStatus = userParticipations.get(session.id);
-    const gId = (session as any).group_id as string | null;
+    const gId = session.group_id as string | null;
     const grp = gId ? groupsMap[gId] : undefined;
     return {
       ...session,
@@ -240,7 +232,7 @@ async function fetchSessionsData(user: { id: string } | null, excludeJoined: boo
       group_avatar: grp?.avatar_url ?? null,
       group_verified: grp?.verified ?? false,
     };
-  }) || [];
+  });
 
   if (excludeJoined) {
     enrichedSessions = enrichedSessions.filter(s => !s.is_joined);
@@ -250,29 +242,72 @@ async function fetchSessionsData(user: { id: string } | null, excludeJoined: boo
 }
 
 export const useSessions = (options: UseSessionsOptions = {}) => {
-  const { excludeJoined = false, filterByFollowing = false } = options;
+  const { excludeJoined = false, filterByFollowing = false, pageSize = SESSIONS_PAGE_SIZE } = options;
   const { user } = useAuth();
   const queryClient = useQueryClient();
 
-  const { data: sessions = [], isLoading: loading, error } = useQuery({
-    queryKey: ["sessions", { excludeJoined, filterByFollowing, userId: user?.id }],
-    queryFn: () => fetchSessionsData(user, excludeJoined, filterByFollowing),
+  const queryKey = ["sessions", { excludeJoined, filterByFollowing, userId: user?.id, pageSize }] as const;
+
+  const {
+    data,
+    isLoading: loading,
+    error,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+  } = useInfiniteQuery({
+    queryKey,
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) =>
+      fetchSessionsPage(user ?? null, excludeJoined, filterByFollowing, pageSize, pageParam as number),
+    // A page shorter than pageSize means we reached the end. `excludeJoined`
+    // can shrink a page client-side, so we rely on the raw page length instead.
+    getNextPageParam: (lastPage, allPages, lastPageParam) =>
+      (lastPage as any).length > 0 && (lastPage as any).length >= pageSize ? (lastPageParam as number) + 1 : undefined,
+    staleTime: 60_000,
   });
 
-  // Realtime subscription
+  const sessions = (data?.pages.flat() ?? []) as Session[];
+
+  // Realtime subscription (debounced to avoid a refetch storm)
   useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const invalidate = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        queryClient.invalidateQueries({ queryKey: ["sessions"] });
+      }, 400);
+    };
+
     const channel = supabase
       .channel(`session-updates-${filterByFollowing ? "following" : "all"}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "session_participants" }, () => {
-        queryClient.invalidateQueries({ queryKey: ["sessions"] });
-      })
-      .on("postgres_changes", { event: "*", schema: "public", table: "sessions" }, () => {
-        queryClient.invalidateQueries({ queryKey: ["sessions"] });
-      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "session_participants" }, invalidate)
+      .on("postgres_changes", { event: "*", schema: "public", table: "sessions" }, invalidate)
       .subscribe();
 
-    return () => { supabase.removeChannel(channel); };
+    return () => {
+      if (timer) clearTimeout(timer);
+      supabase.removeChannel(channel);
+    };
   }, [queryClient, filterByFollowing]);
+
+  // Load every remaining page (used when client-side filters must see the full list)
+  const loadingAll = useRef(false);
+  const loadAll = useCallback(async () => {
+    if (loadingAll.current) return;
+    loadingAll.current = true;
+    try {
+      let guard = 0;
+      // eslint-disable-next-line no-await-in-loop
+      while (guard < 50) {
+        const result = await fetchNextPage();
+        guard += 1;
+        if (!result.hasNextPage) break;
+      }
+    } finally {
+      loadingAll.current = false;
+    }
+  }, [fetchNextPage]);
 
   const joinSession = async (sessionId: string) => {
     if (!user) return { error: new Error("Not authenticated") };
@@ -342,14 +377,14 @@ export const useSessions = (options: UseSessionsOptions = {}) => {
 
   const leaveSession = async (sessionId: string) => {
     if (!user) return { error: new Error("Not authenticated") };
-    const { data, error } = await supabase
+    const { data: updated, error } = await supabase
       .from("session_participants")
       .update({ status: "cancelled", cancelled_at: new Date().toISOString(), cancelled_by: user.id })
       .eq("session_id", sessionId)
       .eq("user_id", user.id)
       .in("status", ["pending", "confirmed"])
       .select("id");
-    if (!error && (!data || data.length === 0)) {
+    if (!error && (!updated || updated.length === 0)) {
       return { error: new Error("No active participation to cancel") };
     }
     return { error };
@@ -387,7 +422,11 @@ export const useSessions = (options: UseSessionsOptions = {}) => {
     rawSessions: sessions,
     loading,
     error: error as Error | null,
-    refetch: () => queryClient.invalidateQueries({ queryKey: ["sessions", { excludeJoined, filterByFollowing, userId: user?.id }] }),
+    refetch: () => queryClient.invalidateQueries({ queryKey: ["sessions"] }),
+    hasMore: !!hasNextPage,
+    loadMore: fetchNextPage,
+    loadAll,
+    isLoadingMore: isFetchingNextPage,
     joinSession,
     leaveSession,
   };

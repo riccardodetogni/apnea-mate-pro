@@ -1,7 +1,11 @@
-import { useEffect } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useRef } from "react";
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
+
+const sel = (s: string): string => s;
+
+export const GROUPS_PAGE_SIZE = 24;
 
 export interface Group {
   id: string;
@@ -40,103 +44,136 @@ export interface GroupWithDetails {
   avatarUrl: string | null;
 }
 
-async function fetchGroupsData(userId: string | undefined) {
-  const { data: groupsData, error: groupsError } = await supabase
+const GROUP_COLUMNS =
+  "id, name, description, activity_type, location, latitude, longitude, avatar_url, is_public, requires_approval, created_by, created_at, group_type, verified";
+
+async function fetchGroupsPage(userId: string | undefined, pageSize: number, pageParam: number) {
+  const from = pageParam * pageSize;
+  const { data, error: groupsError } = await supabase
     .from("groups")
-    .select("*")
+    .select(sel(GROUP_COLUMNS))
     .eq("is_public", true)
     .order("created_at", { ascending: false })
-    .limit(30);
+    .range(from, from + pageSize - 1);
 
   if (groupsError) throw groupsError;
+  const groupsData = (data ?? []) as any[];
+  if (groupsData.length === 0) return [];
 
-  const groupIds = groupsData?.map(g => g.id) || [];
-  const creatorIds = [...new Set(groupsData?.map(g => g.created_by) || [])];
-  
-  let memberCounts: Record<string, number> = {};
-  let userMemberships: Map<string, string> = new Map();
-  let groupTags: Record<string, string[]> = {};
-  let creatorRoles: Record<string, string> = {};
+  const groupIds = groupsData.map(g => g.id);
+  const creatorIds = [...new Set(groupsData.map(g => g.created_by))];
 
-  if (groupIds.length > 0) {
-    const { data: membersData } = await supabase
-      .from("group_members")
-      .select("group_id, user_id, status")
-      .in("group_id", groupIds);
+  const [countsRes, myMembershipsRes, tagsRes, rolesRes] = await Promise.all([
+    supabase.rpc("group_member_counts", { _ids: groupIds }),
+    userId
+      ? supabase.from("group_members").select("group_id, status").in("group_id", groupIds).eq("user_id", userId)
+      : Promise.resolve({ data: [] as any[] }),
+    supabase.from("group_tags").select("group_id, tag").in("group_id", groupIds),
+    supabase.from("user_roles").select("user_id, role").in("user_id", creatorIds),
+  ]);
 
-    if (membersData) {
-      membersData.forEach(m => {
-        if (m.status === 'approved') {
-          memberCounts[m.group_id] = (memberCounts[m.group_id] || 0) + 1;
-        }
-        if (userId && m.user_id === userId) {
-          userMemberships.set(m.group_id, m.status);
-        }
-      });
+  const memberCounts: Record<string, number> = {};
+  ((countsRes as any).data as any[] | null)?.forEach(c => {
+    memberCounts[c.group_id] = c.member_count ?? 0;
+  });
+
+  const userMemberships = new Map<string, string>();
+  ((myMembershipsRes as any).data as any[] | null)?.forEach(m => {
+    userMemberships.set(m.group_id, m.status);
+  });
+
+  const groupTags: Record<string, string[]> = {};
+  tagsRes.data?.forEach(t => {
+    if (!groupTags[t.group_id]) groupTags[t.group_id] = [];
+    groupTags[t.group_id].push(t.tag);
+  });
+
+  const creatorRoles: Record<string, string> = {};
+  rolesRes.data?.forEach(r => {
+    const current = creatorRoles[r.user_id];
+    if (!current || r.role === "instructor" || r.role === "admin") {
+      creatorRoles[r.user_id] = r.role;
     }
+  });
 
-    const { data: tagsData } = await supabase
-      .from("group_tags")
-      .select("group_id, tag")
-      .in("group_id", groupIds);
-
-    if (tagsData) {
-      tagsData.forEach(t => {
-        if (!groupTags[t.group_id]) groupTags[t.group_id] = [];
-        groupTags[t.group_id].push(t.tag);
-      });
-    }
-  }
-
-  if (creatorIds.length > 0) {
-    const { data: rolesData } = await supabase
-      .from("user_roles")
-      .select("user_id, role")
-      .in("user_id", creatorIds);
-
-    if (rolesData) {
-      rolesData.forEach(r => {
-        const current = creatorRoles[r.user_id];
-        if (!current || r.role === "instructor" || r.role === "admin") {
-          creatorRoles[r.user_id] = r.role;
-        }
-      });
-    }
-  }
-
-  return groupsData?.map(group => {
+  return groupsData.map(group => {
     const membershipStatus = userMemberships.get(group.id);
     return {
       ...group,
       member_count: memberCounts[group.id] || 0,
       tags: groupTags[group.id] || [],
-      is_member: membershipStatus === 'approved',
-      is_pending: membershipStatus === 'pending',
-      creator_is_instructor: creatorRoles[group.created_by] === "instructor" || creatorRoles[group.created_by] === "admin",
+      is_member: membershipStatus === "approved",
+      is_pending: membershipStatus === "pending",
+      creator_is_instructor:
+        creatorRoles[group.created_by] === "instructor" || creatorRoles[group.created_by] === "admin",
     };
-  }) || [];
+  }) as Group[];
 }
 
-export const useGroups = () => {
+interface UseGroupsOptions {
+  /** Number of groups fetched per page. */
+  pageSize?: number;
+}
+
+export const useGroups = (options: UseGroupsOptions = {}) => {
+  const { pageSize = GROUPS_PAGE_SIZE } = options;
   const { user } = useAuth();
   const queryClient = useQueryClient();
 
-  const { data: groups = [], isLoading: loading, error } = useQuery({
-    queryKey: ["groups", user?.id],
-    queryFn: () => fetchGroupsData(user?.id),
+  const {
+    data,
+    isLoading: loading,
+    error,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+  } = useInfiniteQuery({
+    queryKey: ["groups", user?.id, pageSize],
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) => fetchGroupsPage(user?.id, pageSize, pageParam as number),
+    getNextPageParam: (lastPage, allPages, lastPageParam) =>
+      (lastPage as any).length >= pageSize ? (lastPageParam as number) + 1 : undefined,
+    staleTime: 60_000,
   });
 
-  // Realtime subscription
+  const groups = (data?.pages.flat() ?? []) as Group[];
+
+  // Realtime subscription (debounced)
   useEffect(() => {
-    const channel = supabase
-      .channel('group-updates')
-      .on("postgres_changes", { event: "*", schema: "public", table: "group_members" }, () => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const invalidate = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
         queryClient.invalidateQueries({ queryKey: ["groups"] });
-      })
+      }, 400);
+    };
+
+    const channel = supabase
+      .channel("group-updates")
+      .on("postgres_changes", { event: "*", schema: "public", table: "group_members" }, invalidate)
       .subscribe();
 
-    return () => { supabase.removeChannel(channel); };
+    return () => {
+      if (timer) clearTimeout(timer);
+      supabase.removeChannel(channel);
+    };
   }, [queryClient]);
+
+  const loadingAll = useRef(false);
+  const loadAll = useCallback(async () => {
+    if (loadingAll.current) return;
+    loadingAll.current = true;
+    try {
+      let guard = 0;
+      while (guard < 50) {
+        const result = await fetchNextPage();
+        guard += 1;
+        if (!result.hasNextPage) break;
+      }
+    } finally {
+      loadingAll.current = false;
+    }
+  }, [fetchNextPage]);
 
   const joinGroup = async (groupId: string) => {
     if (!user) return { error: new Error("Not authenticated") };
@@ -247,7 +284,11 @@ export const useGroups = () => {
     rawGroups: groups,
     loading,
     error: error as Error | null,
-    refetch: () => queryClient.invalidateQueries({ queryKey: ["groups", user?.id] }),
+    refetch: () => queryClient.invalidateQueries({ queryKey: ["groups"] }),
+    hasMore: !!hasNextPage,
+    loadMore: fetchNextPage,
+    loadAll,
+    isLoadingMore: isFetchingNextPage,
     joinGroup,
     leaveGroup,
   };
