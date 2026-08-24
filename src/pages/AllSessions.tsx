@@ -89,6 +89,7 @@ const AllSessions = () => {
             onAction={() => navigate("/create/session")}
           />
         )}
+        <LoadMore hasMore={hasMore} isLoading={isLoadingMore} onLoadMore={loadMore} />
       </div>
     </AppLayout>
   );
