@@ -1,4 +1,4 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { CommunityHeader } from "@/components/community/CommunityHeader";
@@ -98,6 +98,18 @@ const Community = () => {
   }>({ open: false, session: null, fromFollowing: false });
 
   // React Query handles refetchOnWindowFocus automatically
+
+  // Groups are split into "my groups" / "available", so the whole list is needed
+  useEffect(() => {
+    if (hasMoreGroups) loadAllGroups();
+  }, [hasMoreGroups, loadAllGroups]);
+
+  // Client-side session filters must see every session, not just the first page
+  const sessionFiltersActive =
+    JSON.stringify(sessionFilters) !== JSON.stringify(defaultSessionFilters) || filters.nearbyOnly;
+  useEffect(() => {
+    if (sessionFiltersActive && hasMoreSessions) loadAllSessions();
+  }, [sessionFiltersActive, hasMoreSessions, loadAllSessions]);
 
   // Handle session join with safety check
   const handleJoinSession = useCallback((session: SessionWithDetails, fromFollowing = false) => {
