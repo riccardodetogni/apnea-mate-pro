@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback } from "react";
+import { useState, useEffect, useMemo, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { BottomNav } from "@/components/layout/BottomNav";
 import SpotFiltersSheet, { SpotFilters } from "@/components/spots/SpotFiltersSheet";
@@ -112,8 +112,16 @@ const Spots = () => {
   const { user } = useAuth();
   const { spots, spotSessions, loading, error } = useSpots();
   const { favoriteIds, toggleFavorite, isFavorite } = useSpotFavorites();
-  const { events } = useEvents();
-  const { courses } = useCourses();
+  const { events, hasMore: hasMoreEvents, loadAll: loadAllEvents } = useEvents();
+  const { courses, hasMore: hasMoreCourses, loadAll: loadAllCourses } = useCourses();
+
+  // Map markers need the complete lists
+  useEffect(() => {
+    if (hasMoreEvents) loadAllEvents();
+  }, [hasMoreEvents, loadAllEvents]);
+  useEffect(() => {
+    if (hasMoreCourses) loadAllCourses();
+  }, [hasMoreCourses, loadAllCourses]);
 
   const [selected, setSelected] = useState<SelectedMapItem | undefined>();
   const [searchQuery, setSearchQuery] = useState("");

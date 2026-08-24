@@ -1,8 +1,12 @@
-import { useEffect } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useRef } from "react";
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { fullName } from "@/lib/format";
+
+const sel = (s: string): string => s;
+
+export const COURSES_PAGE_SIZE = 24;
 
 
 export interface CourseWithDetails {
@@ -37,31 +41,49 @@ export interface CourseWithDetails {
   group_verified?: boolean;
 }
 
-async function fetchCourses(userId: string | undefined, groupId?: string) {
+const COURSE_COLUMNS =
+  "id, title, description, course_type, start_date, end_date, location, latitude, longitude, max_participants, is_paid, creator_id, group_id, is_public, status, cover_image_url, contact_email, contact_phone, contact_url, created_at";
+
+async function fetchCoursesPage(
+  userId: string | undefined,
+  groupId: string | undefined,
+  pageSize: number,
+  pageParam: number,
+) {
+  const from = pageParam * pageSize;
   let query = supabase
     .from("courses")
-    .select("*")
+    .select(sel(COURSE_COLUMNS))
     .eq("status", "active")
     .gte("end_date", new Date().toISOString().split("T")[0])
     .order("start_date", { ascending: true })
-    .limit(30);
+    .range(from, from + pageSize - 1);
 
   if (groupId) {
     query = query.eq("group_id", groupId);
   }
 
-  const { data: courses, error } = await query;
+  const { data, error } = await query;
   if (error) throw error;
-  if (!courses || courses.length === 0) return [];
+  const courses = (data ?? []) as any[];
+  if (courses.length === 0) return [];
 
   const creatorIds = [...new Set(courses.map(c => c.creator_id))];
   const courseIds = courses.map(c => c.id);
-  const groupIds = [...new Set(courses.map(c => c.group_id).filter((g): g is string => !!g))];
+  const groupIds = [...new Set(courses.map(c => c.group_id).filter((g: any): g is string => !!g))];
 
-  const [profilesRes, rolesRes, participantsRes, groupsRes] = await Promise.all([
+  const [profilesRes, rolesRes, countsRes, myPartsRes, groupsRes] = await Promise.all([
     supabase.from("profiles").select("user_id, name, last_name, avatar_url").in("user_id", creatorIds),
     supabase.from("user_roles").select("user_id, role").in("user_id", creatorIds),
-    supabase.from("course_participants").select("course_id, user_id, status").in("course_id", courseIds).in("status", ["pending", "confirmed"]),
+    supabase.rpc("course_participant_counts", { _ids: courseIds }),
+    userId
+      ? supabase
+          .from("course_participants")
+          .select("course_id, status")
+          .in("course_id", courseIds)
+          .eq("user_id", userId)
+          .in("status", ["pending", "confirmed"])
+      : Promise.resolve({ data: [] as any[] }),
     groupIds.length > 0
       ? supabase.from("groups").select("id, name, avatar_url, verified").in("id", groupIds)
       : Promise.resolve({ data: [] as any[] }),
@@ -75,11 +97,11 @@ async function fetchCourses(userId: string | undefined, groupId?: string) {
   rolesRes.data?.forEach(r => { if (r.role === "instructor" || r.role === "admin") instructors.add(r.user_id); });
 
   const counts: Record<string, number> = {};
+  ((countsRes as any).data as any[] | null)?.forEach(c => { counts[c.course_id] = c.confirmed_count ?? 0; });
+
   const userStatus: Record<string, string> = {};
-  participantsRes.data?.forEach(p => {
-    if (p.status === "confirmed") counts[p.course_id] = (counts[p.course_id] || 0) + 1;
-    if (userId && p.user_id === userId) userStatus[p.course_id] = p.status;
-  });
+  ((myPartsRes as any).data as any[] | null)?.forEach(p => { userStatus[p.course_id] = p.status; });
+
 
   const groups: Record<string, { name: string; avatar_url: string | null; verified: boolean }> = {};
   (groupsRes.data as any[] | null)?.forEach(g => {
@@ -119,26 +141,63 @@ async function fetchCourses(userId: string | undefined, groupId?: string) {
   } as CourseWithDetails));
 }
 
-export const useCourses = (groupId?: string) => {
+export const useCourses = (groupId?: string, options: { pageSize?: number } = {}) => {
+  const { pageSize = COURSES_PAGE_SIZE } = options;
   const { user } = useAuth();
   const queryClient = useQueryClient();
 
-  const { data: courses = [], isLoading: loading, error } = useQuery({
-    queryKey: ["courses", { userId: user?.id, groupId }],
-    queryFn: () => fetchCourses(user?.id, groupId),
+  const {
+    data,
+    isLoading: loading,
+    error,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+  } = useInfiniteQuery({
+    queryKey: ["courses", { userId: user?.id, groupId, pageSize }],
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) => fetchCoursesPage(user?.id, groupId, pageSize, pageParam as number),
+    getNextPageParam: (lastPage, allPages, lastPageParam) =>
+      (lastPage as any).length >= pageSize ? (lastPageParam as number) + 1 : undefined,
+    staleTime: 60_000,
   });
 
+  const courses = (data?.pages.flat() ?? []) as CourseWithDetails[];
+
+  const loadingAll = useRef(false);
+  const loadAll = useCallback(async () => {
+    if (loadingAll.current) return;
+    loadingAll.current = true;
+    try {
+      let guard = 0;
+      while (guard < 50) {
+        const result = await fetchNextPage();
+        guard += 1;
+        if (!result.hasNextPage) break;
+      }
+    } finally {
+      loadingAll.current = false;
+    }
+  }, [fetchNextPage]);
+
   useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const invalidate = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        queryClient.invalidateQueries({ queryKey: ["courses"] });
+      }, 400);
+    };
+
     const channel = supabase
       .channel("course-updates")
-      .on("postgres_changes", { event: "*", schema: "public", table: "courses" }, () => {
-        queryClient.invalidateQueries({ queryKey: ["courses"] });
-      })
-      .on("postgres_changes", { event: "*", schema: "public", table: "course_participants" }, () => {
-        queryClient.invalidateQueries({ queryKey: ["courses"] });
-      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "courses" }, invalidate)
+      .on("postgres_changes", { event: "*", schema: "public", table: "course_participants" }, invalidate)
       .subscribe();
-    return () => { supabase.removeChannel(channel); };
+    return () => {
+      if (timer) clearTimeout(timer);
+      supabase.removeChannel(channel);
+    };
   }, [queryClient]);
 
   const joinCourse = async (courseId: string) => {
@@ -162,5 +221,15 @@ export const useCourses = (groupId?: string) => {
     return { error };
   };
 
-  return { courses, loading, error: error as Error | null, joinCourse, leaveCourse };
+  return {
+    courses,
+    loading,
+    error: error as Error | null,
+    hasMore: !!hasNextPage,
+    loadMore: fetchNextPage,
+    loadAll,
+    isLoadingMore: isFetchingNextPage,
+    joinCourse,
+    leaveCourse,
+  };
 };

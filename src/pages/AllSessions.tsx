@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { SessionCard } from "@/components/community/SessionCard";
 import { EmptyCard } from "@/components/community/EmptyCard";
 import { Skeleton } from "@/components/ui/skeleton";
+import { LoadMore } from "@/components/common/LoadMore";
 import { SessionFilters, SessionFilterState, defaultSessionFilters } from "@/components/community/SessionFilters";
 import { applySessionFilters } from "@/lib/sessionFilters";
 import { useSessions } from "@/hooks/useSessions";
@@ -13,9 +14,16 @@ import { ArrowLeft, MapPin } from "lucide-react";
 
 const AllSessions = () => {
   const navigate = useNavigate();
-  const { sessions, rawSessions, loading } = useSessions({ excludeJoined: false });
+  const { sessions, rawSessions, loading, hasMore, loadMore, loadAll, isLoadingMore } = useSessions({ excludeJoined: false });
   const { filters, isWithinRadius, toggleNearbyFilter } = useCommunityContext();
   const [sessionFilters, setSessionFilters] = useState<SessionFilterState>(defaultSessionFilters);
+
+  // Client-side filters must be applied to the whole list, not just to the loaded pages
+  const filtersActive =
+    JSON.stringify(sessionFilters) !== JSON.stringify(defaultSessionFilters) || filters.nearbyOnly;
+  useEffect(() => {
+    if (filtersActive && hasMore) loadAll();
+  }, [filtersActive, hasMore, loadAll]);
 
   const rawMap = new Map(rawSessions.map((s) => [s.id, s]));
   const nearbyFiltered = filters.nearbyOnly
@@ -25,6 +33,7 @@ const AllSessions = () => {
       })
     : sessions;
   const filtered = applySessionFilters(nearbyFiltered, sessionFilters);
+
 
   return (
     <AppLayout>
@@ -80,6 +89,7 @@ const AllSessions = () => {
             onAction={() => navigate("/create/session")}
           />
         )}
+        <LoadMore hasMore={hasMore} isLoading={isLoadingMore} onLoadMore={loadMore} />
       </div>
     </AppLayout>
   );

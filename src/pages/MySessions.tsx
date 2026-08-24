@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { useMyParticipations, MyCreatedSession } from "@/hooks/useMyParticipations";
@@ -48,7 +48,16 @@ const MySessions = () => {
     loading, 
     cancelParticipation 
   } = useMyParticipations();
-  const { rawSessions: availableRawSessions } = useSessions({ excludeJoined: true });
+  const {
+    rawSessions: availableRawSessions,
+    hasMore: hasMoreAvailable,
+    loadAll: loadAllAvailable,
+  } = useSessions({ excludeJoined: true });
+
+  // The calendar needs every upcoming session, not just the first page
+  useEffect(() => {
+    if (hasMoreAvailable) loadAllAvailable();
+  }, [hasMoreAvailable, loadAllAvailable]);
 
   // Build calendar sessions from all sources
   const calendarSessions: CalendarSession[] = [

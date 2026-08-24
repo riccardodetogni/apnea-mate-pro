@@ -1,4 +1,4 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { CommunityHeader } from "@/components/community/CommunityHeader";
@@ -53,7 +53,9 @@ const Community = () => {
     loading: sessionsLoading, 
     joinSession,
     refetch: refetchSessions,
-  } = useSessions({ excludeJoined: false });
+    loadAll: loadAllSessions,
+    hasMore: hasMoreSessions,
+  } = useSessions({ excludeJoined: false, pageSize: 12 });
   
   const { 
     sessions: followingSessions, 
@@ -68,10 +70,13 @@ const Community = () => {
     loading: groupsLoading, 
     joinGroup,
     refetch: refetchGroups,
+    loadAll: loadAllGroups,
+    hasMore: hasMoreGroups,
   } = useGroups();
 
-  const { events, loading: eventsLoading } = useEvents();
-  const { courses, loading: coursesLoading } = useCourses();
+  const { events, loading: eventsLoading } = useEvents(undefined, { pageSize: 12 });
+  const { courses, loading: coursesLoading } = useCourses(undefined, { pageSize: 12 });
+
   
   const { 
     search, 
@@ -93,6 +98,18 @@ const Community = () => {
   }>({ open: false, session: null, fromFollowing: false });
 
   // React Query handles refetchOnWindowFocus automatically
+
+  // Groups are split into "my groups" / "available", so the whole list is needed
+  useEffect(() => {
+    if (hasMoreGroups) loadAllGroups();
+  }, [hasMoreGroups, loadAllGroups]);
+
+  // Client-side session filters must see every session, not just the first page
+  const sessionFiltersActive =
+    JSON.stringify(sessionFilters) !== JSON.stringify(defaultSessionFilters) || filters.nearbyOnly;
+  useEffect(() => {
+    if (sessionFiltersActive && hasMoreSessions) loadAllSessions();
+  }, [sessionFiltersActive, hasMoreSessions, loadAllSessions]);
 
   // Handle session join with safety check
   const handleJoinSession = useCallback((session: SessionWithDetails, fromFollowing = false) => {

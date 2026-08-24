@@ -1654,6 +1654,13 @@ export type Database = {
         Args: { _log_id: string; _uid: string }
         Returns: boolean
       }
+      course_participant_counts: {
+        Args: { _ids: string[] }
+        Returns: {
+          confirmed_count: number
+          course_id: string
+        }[]
+      }
       delete_course_cascade: {
         Args: { _course_id: string }
         Returns: {
@@ -1699,6 +1706,13 @@ export type Database = {
         Args: { payload: Json; queue_name: string }
         Returns: number
       }
+      event_participant_counts: {
+        Args: { _ids: string[] }
+        Returns: {
+          confirmed_count: number
+          event_id: string
+        }[]
+      }
       find_conversation_by_event: {
         Args: { _event_id: string }
         Returns: string
@@ -1715,6 +1729,13 @@ export type Database = {
       get_user_role: {
         Args: { _user_id: string }
         Returns: Database["public"]["Enums"]["app_role"]
+      }
+      group_member_counts: {
+        Args: { _ids: string[] }
+        Returns: {
+          group_id: string
+          member_count: number
+        }[]
       }
       has_role: {
         Args: {
@@ -1772,6 +1793,14 @@ export type Database = {
           last_name: string
           name: string
           user_id: string
+        }[]
+      }
+      session_participant_counts: {
+        Args: { _ids: string[] }
+        Returns: {
+          confirmed_count: number
+          reserved_count: number
+          session_id: string
         }[]
       }
       sign_libretti_group: {
