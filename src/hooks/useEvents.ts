@@ -1,8 +1,12 @@
-import { useEffect } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useRef } from "react";
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { fullName } from "@/lib/format";
+
+const sel = (s: string): string => s;
+
+export const EVENTS_PAGE_SIZE = 24;
 
 
 export interface EventWithDetails {
@@ -145,14 +149,45 @@ async function fetchEventsPage(
   });
 }
 
-export const useEvents = (groupId?: string) => {
+export const useEvents = (groupId?: string, options: { pageSize?: number } = {}) => {
+  const { pageSize = EVENTS_PAGE_SIZE } = options;
   const { user } = useAuth();
   const queryClient = useQueryClient();
 
-  const { data: events = [], isLoading: loading, error } = useQuery({
-    queryKey: ["events", { userId: user?.id, groupId }],
-    queryFn: () => fetchEvents(user?.id, groupId),
+  const {
+    data,
+    isLoading: loading,
+    error,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+  } = useInfiniteQuery({
+    queryKey: ["events", { userId: user?.id, groupId, pageSize }],
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) => fetchEventsPage(user?.id, groupId, pageSize, pageParam as number),
+    getNextPageParam: (lastPage, allPages, lastPageParam) =>
+      (lastPage as any).length >= pageSize ? (lastPageParam as number) + 1 : undefined,
+    staleTime: 60_000,
   });
+
+  const events = (data?.pages.flat() ?? []) as EventWithDetails[];
+
+  const loadingAll = useRef(false);
+  const loadAll = useCallback(async () => {
+    if (loadingAll.current) return;
+    loadingAll.current = true;
+    try {
+      let guard = 0;
+      while (guard < 50) {
+        const result = await fetchNextPage();
+        guard += 1;
+        if (!result.hasNextPage) break;
+      }
+    } finally {
+      loadingAll.current = false;
+    }
+  }, [fetchNextPage]);
+
 
   useEffect(() => {
     const channel = supabase
