@@ -141,26 +141,63 @@ async function fetchCoursesPage(
   } as CourseWithDetails));
 }
 
-export const useCourses = (groupId?: string) => {
+export const useCourses = (groupId?: string, options: { pageSize?: number } = {}) => {
+  const { pageSize = COURSES_PAGE_SIZE } = options;
   const { user } = useAuth();
   const queryClient = useQueryClient();
 
-  const { data: courses = [], isLoading: loading, error } = useQuery({
-    queryKey: ["courses", { userId: user?.id, groupId }],
-    queryFn: () => fetchCourses(user?.id, groupId),
+  const {
+    data,
+    isLoading: loading,
+    error,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+  } = useInfiniteQuery({
+    queryKey: ["courses", { userId: user?.id, groupId, pageSize }],
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) => fetchCoursesPage(user?.id, groupId, pageSize, pageParam as number),
+    getNextPageParam: (lastPage, allPages, lastPageParam) =>
+      (lastPage as any).length >= pageSize ? (lastPageParam as number) + 1 : undefined,
+    staleTime: 60_000,
   });
 
+  const courses = (data?.pages.flat() ?? []) as CourseWithDetails[];
+
+  const loadingAll = useRef(false);
+  const loadAll = useCallback(async () => {
+    if (loadingAll.current) return;
+    loadingAll.current = true;
+    try {
+      let guard = 0;
+      while (guard < 50) {
+        const result = await fetchNextPage();
+        guard += 1;
+        if (!result.hasNextPage) break;
+      }
+    } finally {
+      loadingAll.current = false;
+    }
+  }, [fetchNextPage]);
+
   useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const invalidate = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        queryClient.invalidateQueries({ queryKey: ["courses"] });
+      }, 400);
+    };
+
     const channel = supabase
       .channel("course-updates")
-      .on("postgres_changes", { event: "*", schema: "public", table: "courses" }, () => {
-        queryClient.invalidateQueries({ queryKey: ["courses"] });
-      })
-      .on("postgres_changes", { event: "*", schema: "public", table: "course_participants" }, () => {
-        queryClient.invalidateQueries({ queryKey: ["courses"] });
-      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "courses" }, invalidate)
+      .on("postgres_changes", { event: "*", schema: "public", table: "course_participants" }, invalidate)
       .subscribe();
-    return () => { supabase.removeChannel(channel); };
+    return () => {
+      if (timer) clearTimeout(timer);
+      supabase.removeChannel(channel);
+    };
   }, [queryClient]);
 
   const joinCourse = async (courseId: string) => {
@@ -184,5 +221,15 @@ export const useCourses = (groupId?: string) => {
     return { error };
   };
 
-  return { courses, loading, error: error as Error | null, joinCourse, leaveCourse };
+  return {
+    courses,
+    loading,
+    error: error as Error | null,
+    hasMore: !!hasNextPage,
+    loadMore: fetchNextPage,
+    loadAll,
+    isLoadingMore: isFetchingNextPage,
+    joinCourse,
+    leaveCourse,
+  };
 };
