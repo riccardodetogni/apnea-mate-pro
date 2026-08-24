@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { EventCard } from "@/components/community/EventCard";
 import { EmptyCard } from "@/components/community/EmptyCard";
 import { Skeleton } from "@/components/ui/skeleton";
+import { LoadMore } from "@/components/common/LoadMore";
 import { DateRangeChips, DateRange, isDateInRange } from "@/components/community/DateRangeChips";
 import { useEvents } from "@/hooks/useEvents";
 import { useVerifiedGroups } from "@/hooks/useVerifiedGroups";
@@ -13,12 +14,18 @@ import { ArrowLeft } from "lucide-react";
 
 const AllEvents = () => {
   const navigate = useNavigate();
-  const { events, loading } = useEvents();
+  const { events, loading, hasMore, loadMore, loadAll, isLoadingMore } = useEvents();
   const { canCreateEventsOrCourses } = useVerifiedGroups();
   const { isAdmin } = useProfile();
   const canCreateEvents = canCreateEventsOrCourses || isAdmin;
   const [dateRange, setDateRange] = useState<DateRange>("all");
   const filtered = events.filter((e) => isDateInRange(e.start_date, dateRange));
+
+  // With a filter on, results must come from the whole list
+  useEffect(() => {
+    if (dateRange !== "all" && hasMore) loadAll();
+  }, [dateRange, hasMore, loadAll]);
+
 
   return (
     <AppLayout>

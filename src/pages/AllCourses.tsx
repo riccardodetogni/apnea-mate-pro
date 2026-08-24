@@ -64,6 +64,7 @@ const AllCourses = () => {
             onAction={canCreateEvents ? () => navigate("/create/course") : undefined}
           />
         )}
+        <LoadMore hasMore={hasMore} isLoading={isLoadingMore} onLoadMore={loadMore} />
       </div>
     </AppLayout>
   );
