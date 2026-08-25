@@ -162,12 +162,18 @@ export const LocationAutocomplete = ({
           {results.map((result, i) => (
             <li
               key={i}
-              className="px-4 py-3 text-sm cursor-pointer hover:bg-accent/20 flex items-center gap-2 text-card-foreground"
+              className="px-4 py-3 text-sm cursor-pointer hover:bg-accent/20 flex items-start gap-2 text-card-foreground"
               onMouseDown={() => handleSelect(result)}
             >
-              <MapPin className="w-4 h-4 text-muted flex-shrink-0" />
-              {formatResult(result)}
+              <MapPin className="w-4 h-4 text-muted flex-shrink-0 mt-0.5" />
+              <span className="min-w-0">
+                <span className="block truncate">{formatResult(result)}</span>
+                <span className="block text-xs text-muted-foreground truncate">
+                  {result.display_name}
+                </span>
+              </span>
             </li>
+
           ))}
         </ul>
       )}
