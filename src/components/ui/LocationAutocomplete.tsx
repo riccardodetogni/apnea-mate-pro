@@ -5,15 +5,22 @@ import { Input } from "@/components/ui/input";
 
 interface NominatimResult {
   display_name: string;
+  name?: string;
   lat?: string;
   lon?: string;
   address?: {
     city?: string;
     town?: string;
     village?: string;
+    hamlet?: string;
     municipality?: string;
+    suburb?: string;
+    neighbourhood?: string;
+    island?: string;
+    archipelago?: string;
     county?: string;
     state?: string;
+    region?: string;
     country?: string;
   };
 }
@@ -26,16 +33,38 @@ interface LocationAutocompleteProps {
   id?: string;
 }
 
+// Build a short, specific label. Nominatim often returns no city/town for
+// islands or natural places: in that case fall back to the island name or to
+// the first (most specific) segment of the full display name, so we never end
+// up labelling e.g. Lanzarote as just "Canarie".
 const formatResult = (result: NominatimResult): string => {
   const addr = result.address;
-  if (!addr) return result.display_name;
-  const city = addr.city || addr.town || addr.village || addr.municipality || "";
-  const region = addr.state || addr.county || "";
-  if (city && region) return `${city}, ${region}`;
-  if (city) return city;
+  const firstSegment = result.display_name.split(",")[0]?.trim() || "";
+
+  const primary =
+    addr?.city ||
+    addr?.town ||
+    addr?.village ||
+    addr?.hamlet ||
+    addr?.municipality ||
+    addr?.island ||
+    addr?.suburb ||
+    addr?.neighbourhood ||
+    result.name ||
+    firstSegment ||
+    addr?.county ||
+    "";
+
+  const region = addr?.state || addr?.region || addr?.archipelago || addr?.county || "";
+
+  if (primary && region && primary.toLowerCase() !== region.toLowerCase()) {
+    return `${primary}, ${region}`;
+  }
+  if (primary) return primary;
   if (region) return region;
   return result.display_name.split(",").slice(0, 2).join(",").trim();
 };
+
 
 export const LocationAutocomplete = ({
   value,
