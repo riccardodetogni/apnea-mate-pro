@@ -116,6 +116,7 @@ const SpotMap = ({
   const markersRef = useRef<L.Marker[]>([]);
   const extraMarkersRef = useRef<L.Marker[]>([]);
   const hasFittedBoundsRef = useRef(false);
+  const [zoom, setZoom] = useState(8);
 
   // Filter spots with valid coordinates
   const spotsWithCoords = spots.filter(
@@ -140,8 +141,9 @@ const SpotMap = ({
       if (Number.isFinite(lat) && Number.isFinite(lng))
         all.push({ key: `course:${c.id}`, lat, lng });
     });
-    return computeOffsets(all);
+    return computeOffsets(all, radiusForZoom(zoom));
   })();
+
 
   // Initialize map
   useEffect(() => {
