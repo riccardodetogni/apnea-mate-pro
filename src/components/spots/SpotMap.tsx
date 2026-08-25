@@ -165,10 +165,17 @@ const SpotMap = ({
       maxZoom: 19,
     }).addTo(mapRef.current);
 
+    setZoom(mapRef.current.getZoom());
+    mapRef.current.on("zoomend", () => {
+      const z = mapRef.current?.getZoom();
+      if (typeof z === "number") setZoom(z);
+    });
+
     // Click on map (not marker) to deselect
     mapRef.current.on("click", () => {
       onDeselect?.();
     });
+
 
     return () => {
       if (mapRef.current) {
