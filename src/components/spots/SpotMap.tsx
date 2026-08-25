@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import L from "leaflet";
 import { Spot } from "@/hooks/useSpots";
 import "leaflet/dist/leaflet.css";
@@ -59,9 +59,12 @@ export interface SelectedMapItem {
 }
 
 // Spread markers that share the same coordinates onto a small circle so they
-// remain individually tappable.
+// remain individually tappable. The radius is expressed in degrees and is
+// computed from the current zoom level so overlapping pins stay separated
+// visually at any scale.
 function computeOffsets(
   points: Array<{ key: string; lat: number; lng: number }>,
+  radius: number,
 ): Map<string, [number, number]> {
   const groups = new Map<string, Array<{ key: string; lat: number; lng: number }>>();
   for (const p of points) {
@@ -71,7 +74,6 @@ function computeOffsets(
     else groups.set(bucket, [p]);
   }
   const result = new Map<string, [number, number]>();
-  const radius = 0.00018; // ~20m
   for (const group of groups.values()) {
     if (group.length === 1) {
       result.set(group[0].key, [group[0].lat, group[0].lng]);
@@ -80,14 +82,25 @@ function computeOffsets(
     const n = group.length;
     group.forEach((p, i) => {
       const angle = (2 * Math.PI * i) / n;
+      const lngScale = 1 / Math.max(0.2, Math.cos((p.lat * Math.PI) / 180));
       result.set(p.key, [
         p.lat + radius * Math.cos(angle),
-        p.lng + radius * Math.sin(angle),
+        p.lng + radius * lngScale * Math.sin(angle),
       ]);
     });
   }
   return result;
 }
+
+// Separation in screen pixels between markers sharing the same coordinates.
+const OVERLAP_SEPARATION_PX = 18;
+
+function radiusForZoom(zoom: number): number {
+  // Degrees of longitude per pixel at the given zoom level (Web Mercator).
+  const degPerPx = 360 / (256 * Math.pow(2, zoom));
+  return OVERLAP_SEPARATION_PX * degPerPx;
+}
+
 
 const SpotMap = ({
   spots,
@@ -103,6 +116,7 @@ const SpotMap = ({
   const markersRef = useRef<L.Marker[]>([]);
   const extraMarkersRef = useRef<L.Marker[]>([]);
   const hasFittedBoundsRef = useRef(false);
+  const [zoom, setZoom] = useState(8);
 
   // Filter spots with valid coordinates
   const spotsWithCoords = spots.filter(
@@ -127,8 +141,9 @@ const SpotMap = ({
       if (Number.isFinite(lat) && Number.isFinite(lng))
         all.push({ key: `course:${c.id}`, lat, lng });
     });
-    return computeOffsets(all);
+    return computeOffsets(all, radiusForZoom(zoom));
   })();
+
 
   // Initialize map
   useEffect(() => {
@@ -150,10 +165,17 @@ const SpotMap = ({
       maxZoom: 19,
     }).addTo(mapRef.current);
 
+    setZoom(mapRef.current.getZoom());
+    mapRef.current.on("zoomend", () => {
+      const z = mapRef.current?.getZoom();
+      if (typeof z === "number") setZoom(z);
+    });
+
     // Click on map (not marker) to deselect
     mapRef.current.on("click", () => {
       onDeselect?.();
     });
+
 
     return () => {
       if (mapRef.current) {
