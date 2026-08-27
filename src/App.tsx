@@ -59,6 +59,7 @@ const FollowingSessions = lazy(() => import("./pages/FollowingSessions"));
 const AllEvents = lazy(() => import("./pages/AllEvents"));
 const AllCourses = lazy(() => import("./pages/AllCourses"));
 const Tools = lazy(() => import("./pages/Tools"));
+const ScuolePdf = lazy(() => import("./pages/ScuolePdf"));
 const Logbook = lazy(() => import("./pages/Logbook"));
 const CreateDiveLog = lazy(() => import("./pages/CreateDiveLog"));
 const DiveLogDetail = lazy(() => import("./pages/DiveLogDetail"));
