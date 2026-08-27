@@ -59,6 +59,7 @@ const FollowingSessions = lazy(() => import("./pages/FollowingSessions"));
 const AllEvents = lazy(() => import("./pages/AllEvents"));
 const AllCourses = lazy(() => import("./pages/AllCourses"));
 const Tools = lazy(() => import("./pages/Tools"));
+const ScuolePdf = lazy(() => import("./pages/ScuolePdf"));
 const Logbook = lazy(() => import("./pages/Logbook"));
 const CreateDiveLog = lazy(() => import("./pages/CreateDiveLog"));
 const DiveLogDetail = lazy(() => import("./pages/DiveLogDetail"));
@@ -158,6 +159,7 @@ const App = () => (
                 <Route path="/courses/:id" element={<RequireAuth><CourseDetails /></RequireAuth>} />
                 <Route path="/events/:id/edit" element={<RequireAuth><EditEvent /></RequireAuth>} />
                 <Route path="/courses/:id/edit" element={<RequireAuth><EditCourse /></RequireAuth>} />
+                <Route path="/apneamate-scuole.pdf" element={<ScuolePdf />} />
                 {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
                 <Route path="*" element={<NotFound />} />
               </Routes>
