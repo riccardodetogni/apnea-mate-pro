@@ -18,11 +18,6 @@ export const EventCard = ({ event, onClick }: EventCardProps) => {
   const config = eventTypeConfig[event.event_type] || eventTypeConfig.stage;
   const Icon = config.icon;
 
-  const formatDateRange = () => {
-    const start = new Date(event.start_date);
-    const end = new Date(event.end_date);
-    return `${format(start, "d", { locale: it })}–${format(end, "d MMM yyyy", { locale: it })}`;
-  };
 
   const hasCover = !!event.cover_image_url;
   const chipClass = hasCover ? "chip-solid" : "chip-session";
