@@ -64,7 +64,7 @@ export const CourseCard = ({ course, onClick }: CourseCardProps) => {
       {/* Date range */}
       <div className={`flex items-center gap-1.5 text-xs ${softText}`}>
         <Calendar className="w-3 h-3" />
-        {formatDateRange()}
+        {formatDateRange(course.start_date, course.end_date)}
       </div>
 
       {/* Title */}
