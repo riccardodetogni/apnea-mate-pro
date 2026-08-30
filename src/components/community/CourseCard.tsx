@@ -1,8 +1,7 @@
-import { format } from "date-fns";
-import { it } from "date-fns/locale";
 import { MapPin, Calendar, Users, GraduationCap, Mail, BadgeCheck } from "lucide-react";
 import type { CourseWithDetails } from "@/hooks/useCourses";
 import { t } from "@/lib/i18n";
+import { formatDateRange } from "@/lib/format";
 
 const courseTypeLabels: Record<string, string> = {
   beginner: "Base",
