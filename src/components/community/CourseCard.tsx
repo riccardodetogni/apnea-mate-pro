@@ -16,11 +16,6 @@ interface CourseCardProps {
 }
 
 export const CourseCard = ({ course, onClick }: CourseCardProps) => {
-  const formatDateRange = () => {
-    const start = new Date(course.start_date);
-    const end = new Date(course.end_date);
-    return `${format(start, "d", { locale: it })}–${format(end, "d MMM yyyy", { locale: it })}`;
-  };
 
   const hasCover = !!course.cover_image_url;
   const chipClass = hasCover ? "chip-solid" : "chip-session";
