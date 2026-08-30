@@ -1,3 +1,28 @@
+import { format } from "date-fns";
+import { it } from "date-fns/locale";
+
+/**
+ * Format a date range in short Italian form, always keeping the starting
+ * month (and year) visible when the range spans more than one month/year.
+ */
+export const formatDateRange = (
+  startInput: string | Date,
+  endInput: string | Date
+): string => {
+  const start = startInput instanceof Date ? startInput : new Date(startInput);
+  const end = endInput instanceof Date ? endInput : new Date(endInput);
+  const opts = { locale: it } as const;
+
+  const sameYear = start.getFullYear() === end.getFullYear();
+  const sameMonth = sameYear && start.getMonth() === end.getMonth();
+  const sameDay = sameMonth && start.getDate() === end.getDate();
+
+  if (sameDay) return format(start, "d MMM yyyy", opts);
+  if (sameMonth) return `${format(start, "d", opts)}–${format(end, "d MMM yyyy", opts)}`;
+  if (sameYear) return `${format(start, "d MMM", opts)} – ${format(end, "d MMM yyyy", opts)}`;
+  return `${format(start, "d MMM yyyy", opts)} – ${format(end, "d MMM yyyy", opts)}`;
+};
+
 /**
  * Format a person's display name from a profile-like object.
  * Falls back to the provided fallback string when both name parts are empty.

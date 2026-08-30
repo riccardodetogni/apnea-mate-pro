@@ -1,8 +1,7 @@
-import { format } from "date-fns";
-import { it } from "date-fns/locale";
 import { MapPin, Calendar, Users, Ticket, Trophy, Compass, BadgeCheck } from "lucide-react";
 import type { EventWithDetails } from "@/hooks/useEvents";
 import { t } from "@/lib/i18n";
+import { formatDateRange } from "@/lib/format";
 
 const eventTypeConfig: Record<string, { label: string; icon: typeof Ticket; color: string; solid: string }> = {
   stage: { label: "Stage", icon: Ticket, color: "bg-purple-500/20 text-purple-300", solid: "bg-purple-600" },
@@ -19,11 +18,6 @@ export const EventCard = ({ event, onClick }: EventCardProps) => {
   const config = eventTypeConfig[event.event_type] || eventTypeConfig.stage;
   const Icon = config.icon;
 
-  const formatDateRange = () => {
-    const start = new Date(event.start_date);
-    const end = new Date(event.end_date);
-    return `${format(start, "d", { locale: it })}–${format(end, "d MMM yyyy", { locale: it })}`;
-  };
 
   const hasCover = !!event.cover_image_url;
   const chipClass = hasCover ? "chip-solid" : "chip-session";
@@ -72,7 +66,7 @@ export const EventCard = ({ event, onClick }: EventCardProps) => {
       {/* Date range */}
       <div className={`flex items-center gap-1.5 text-xs ${softText}`}>
         <Calendar className="w-3 h-3" />
-        {formatDateRange()}
+        {formatDateRange(event.start_date, event.end_date)}
       </div>
 
       {/* Title */}

@@ -1,8 +1,7 @@
-import { format } from "date-fns";
-import { it } from "date-fns/locale";
 import { MapPin, Calendar, Users, GraduationCap, Mail, BadgeCheck } from "lucide-react";
 import type { CourseWithDetails } from "@/hooks/useCourses";
 import { t } from "@/lib/i18n";
+import { formatDateRange } from "@/lib/format";
 
 const courseTypeLabels: Record<string, string> = {
   beginner: "Base",
@@ -17,11 +16,6 @@ interface CourseCardProps {
 }
 
 export const CourseCard = ({ course, onClick }: CourseCardProps) => {
-  const formatDateRange = () => {
-    const start = new Date(course.start_date);
-    const end = new Date(course.end_date);
-    return `${format(start, "d", { locale: it })}–${format(end, "d MMM yyyy", { locale: it })}`;
-  };
 
   const hasCover = !!course.cover_image_url;
   const chipClass = hasCover ? "chip-solid" : "chip-session";
@@ -70,7 +64,7 @@ export const CourseCard = ({ course, onClick }: CourseCardProps) => {
       {/* Date range */}
       <div className={`flex items-center gap-1.5 text-xs ${softText}`}>
         <Calendar className="w-3 h-3" />
-        {formatDateRange()}
+        {formatDateRange(course.start_date, course.end_date)}
       </div>
 
       {/* Title */}
