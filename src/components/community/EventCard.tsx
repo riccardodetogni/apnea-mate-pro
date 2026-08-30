@@ -1,8 +1,7 @@
-import { format } from "date-fns";
-import { it } from "date-fns/locale";
 import { MapPin, Calendar, Users, Ticket, Trophy, Compass, BadgeCheck } from "lucide-react";
 import type { EventWithDetails } from "@/hooks/useEvents";
 import { t } from "@/lib/i18n";
+import { formatDateRange } from "@/lib/format";
 
 const eventTypeConfig: Record<string, { label: string; icon: typeof Ticket; color: string; solid: string }> = {
   stage: { label: "Stage", icon: Ticket, color: "bg-purple-500/20 text-purple-300", solid: "bg-purple-600" },
