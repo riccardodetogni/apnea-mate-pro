@@ -12,13 +12,14 @@ This is a provider change, not a bug in our code. The watermark appears on:
 
 ## Options
 
-### Option A — Get a free CARTO API key (keeps the exact current look)
-1. You create a free CARTO account and generate a basemap API key
-   (https://carto.com/basemaps/apikey/)
-2. Store it via the project secrets / env as `VITE_CARTO_API_KEY`
-3. Update the two tile URLs to include `?api_key=...`
+### Option A — Use the CARTO API key (keeps the exact current look)
+You already added `CARTO_API_KEY` to the project secrets. Because the tile
+requests are made from the browser, we need the same value exposed as a
+client-side env var named `VITE_CARTO_API_KEY`. Then we append `?api_key=...`
+to the two CARTO tile URLs.
+
 - Pros: zero visual change, minimal code change
-- Cons: requires a CARTO account; usage limits on free tier
+- Cons: the key is public in the browser (acceptable for CARTO basemaps)
 
 ### Option B — Switch to a free dark basemap that needs no key
 Replace the CARTO layer with a keyless alternative, e.g.:
@@ -33,8 +34,9 @@ Option A: it's a two-line change and keeps the exact Dark Matter look users
 already know. The free CARTO tier covers typical app traffic.
 
 ## Technical steps (Option A)
-1. User creates CARTO account + basemap API key
-2. Add key as `VITE_CARTO_API_KEY` (client-side env, safe to expose)
-3. In `SpotMap.tsx` and `SpotMiniMap.tsx`, read the key and append it to the
-   tile URL
+1. Add `VITE_CARTO_API_KEY` with the same value as `CARTO_API_KEY`
+   (client-side env, safe to expose)
+2. In `SpotMap.tsx` and `SpotMiniMap.tsx`, read `import.meta.env.VITE_CARTO_API_KEY`
+   and append it to the CARTO tile URL as `?api_key=<key>`
+3. Keep a fallback to the current URL when the env var is absent
 4. Verify both maps render without the watermark
