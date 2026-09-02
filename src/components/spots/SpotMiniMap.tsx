@@ -45,7 +45,7 @@ export const SpotMiniMap = ({ latitude, longitude, className, onClick }: SpotMin
 
     const cartoApiKey = import.meta.env.VITE_CARTO_API_KEY;
     const cartoUrl = cartoApiKey
-      ? `https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png?api_key=${cartoApiKey}`
+      ? `https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png?key=${cartoApiKey}`
       : "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png";
 
     L.tileLayer(cartoUrl, {
