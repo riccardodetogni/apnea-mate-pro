@@ -10,33 +10,21 @@ This is a provider change, not a bug in our code. The watermark appears on:
 
 (`SpotCreator.tsx` uses OpenStreetMap tiles and is unaffected.)
 
-## Options
+## Chosen approach — keyless dark tiles
+Lovable does not expose secrets to the browser with a `VITE_` prefix, so we will
+stop relying on a CARTO API key. Instead we switch the two affected maps to the
+free OpenStreetMap tile server and apply a CSS filter to keep the app's dark
+look.
 
-### Option A — Use the CARTO API key (keeps the exact current look)
-You already added `CARTO_API_KEY` to the project secrets. Because the tile
-requests are made from the browser, we need the same value exposed as a
-client-side env var named `VITE_CARTO_API_KEY`. Then we append `?api_key=...`
-to the two CARTO tile URLs.
+- Pros: no API key, no account, no watermark, no extra dependencies
+- Cons: the filtered tiles are not identical to CARTO Dark Matter, but remain
+  readable and dark-themed
 
-- Pros: zero visual change, minimal code change
-- Cons: the key is public in the browser (acceptable for CARTO basemaps)
-
-### Option B — Switch to a free dark basemap that needs no key
-Replace the CARTO layer with a keyless alternative, e.g.:
-- **OpenFreeMap dark** (vector tiles, free, no key) — closest dark look,
-  but requires adding MapLibre GL (Leaflet raster→vector switch, bigger change)
-- **OpenStreetMap standard raster** — no key, but light theme, would clash
-  with the app's dark design
-- Pros: no account, no limits; Cons: visual change or extra dependency
-
-## Recommendation
-Option A: it's a two-line change and keeps the exact Dark Matter look users
-already know. The free CARTO tier covers typical app traffic.
-
-## Technical steps (Option A)
-1. Add `VITE_CARTO_API_KEY` with the same value as `CARTO_API_KEY`
-   (client-side env, safe to expose)
-2. In `SpotMap.tsx` and `SpotMiniMap.tsx`, read `import.meta.env.VITE_CARTO_API_KEY`
-   and append it to the CARTO tile URL as `?api_key=<key>`
-3. Keep a fallback to the current URL when the env var is absent
-4. Verify both maps render without the watermark
+## Technical steps
+1. Replace the CARTO `tileLayer` URL in `SpotMap.tsx` and `SpotMiniMap.tsx`
+   with `https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png`
+2. Keep the OpenStreetMap/CARTO attribution (CARTO is removed since tiles are
+   no longer from CARTO)
+3. Add a Tailwind/CSS filter on the map container to darken/desaturate the
+   light OSM tiles so they match the rest of the app
+4. Verify both maps render without the watermark and markers are still visible
