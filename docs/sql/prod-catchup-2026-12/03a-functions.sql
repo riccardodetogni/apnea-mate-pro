@@ -1011,22 +1011,26 @@ end $function$;
 -- ===========================================================================
 -- EXECUTE grants (owner postgres keeps EXECUTE implicitly)
 -- ===========================================================================
+-- NOTE (2026-12-10): Lovable's migration tool refuses GRANT ... TO PUBLIC, so the
+-- grants below list anon, authenticated, service_role without PUBLIC. Trigger
+-- functions don't need EXECUTE when triggers fire, and the API roles are granted
+-- explicitly, so the app's access is unchanged.
 REVOKE ALL ON FUNCTION public.search_norm(p text) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.search_norm(p text) TO PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.search_norm(p text) TO anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION public.search_distance_km(lat1 double precision, lon1 double precision, lat2 double precision, lon2 double precision) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.search_distance_km(lat1 double precision, lon1 double precision, lat2 double precision, lon2 double precision) TO PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.search_distance_km(lat1 double precision, lon1 double precision, lat2 double precision, lon2 double precision) TO anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION public.notification_route(p_type text, p_meta jsonb) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.notification_route(p_type text, p_meta jsonb) TO PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.notification_route(p_type text, p_meta jsonb) TO anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION public.is_approved_group_member(_user_id uuid, _group_id uuid) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.is_approved_group_member(_user_id uuid, _group_id uuid) TO PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.is_approved_group_member(_user_id uuid, _group_id uuid) TO anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION public.is_course_participant(_user_id uuid, _course_id uuid) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.is_course_participant(_user_id uuid, _course_id uuid) TO PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.is_course_participant(_user_id uuid, _course_id uuid) TO anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION public.is_event_participant(_user_id uuid, _event_id uuid) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.is_event_participant(_user_id uuid, _event_id uuid) TO PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.is_event_participant(_user_id uuid, _event_id uuid) TO anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION public.is_session_participant(_user_id uuid, _session_id uuid) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.is_session_participant(_user_id uuid, _session_id uuid) TO PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.is_session_participant(_user_id uuid, _session_id uuid) TO anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION public.add_conversation_member(_conversation_id uuid, _user_id uuid) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.add_conversation_member(_conversation_id uuid, _user_id uuid) TO PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.add_conversation_member(_conversation_id uuid, _user_id uuid) TO anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION public.delete_push(message_id bigint) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.delete_push(message_id bigint) TO service_role;
 REVOKE ALL ON FUNCTION public.read_push_batch(batch_size integer, vt integer) FROM PUBLIC, anon, authenticated;
@@ -1046,7 +1050,7 @@ GRANT EXECUTE ON FUNCTION public.archive_push_to_dlq(message_id bigint, payload 
 REVOKE ALL ON FUNCTION public.check_client_notification(_s uuid, _r uuid, _type text, _m jsonb) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.check_client_notification(_s uuid, _r uuid, _type text, _m jsonb) TO authenticated, service_role;
 REVOKE ALL ON FUNCTION public.conversations_seed_members() FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.conversations_seed_members() TO PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.conversations_seed_members() TO anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION public.delete_course_cascade(_course_id uuid) FROM PUBLIC, anon, authenticated;  -- prod ACL kept (staging also grants PUBLIC, anon)
 GRANT EXECUTE ON FUNCTION public.delete_course_cascade(_course_id uuid) TO authenticated, service_role;
 REVOKE ALL ON FUNCTION public.delete_event_cascade(_event_id uuid) FROM PUBLIC, anon, authenticated;  -- prod ACL kept (staging also grants PUBLIC, anon)
@@ -1056,20 +1060,20 @@ GRANT EXECUTE ON FUNCTION public.delete_group_cascade(_group_id uuid) TO authent
 REVOKE ALL ON FUNCTION public.delete_group_internal(_group_id uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.delete_group_internal(_group_id uuid) TO service_role;
 REVOKE ALL ON FUNCTION public.delete_own_spot(_spot_id uuid) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.delete_own_spot(_spot_id uuid) TO PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.delete_own_spot(_spot_id uuid) TO anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION public.delete_session_cascade(_session_id uuid) FROM PUBLIC, anon, authenticated;  -- prod ACL kept (staging also grants PUBLIC, anon)
 GRANT EXECUTE ON FUNCTION public.delete_session_cascade(_session_id uuid) TO authenticated, service_role;
 REVOKE ALL ON FUNCTION public.delete_user_account(_uid uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.delete_user_account(_uid uuid) TO service_role;
 REVOKE ALL ON FUNCTION public.dive_logs_guard_closed_register() FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.dive_logs_guard_closed_register() TO PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.dive_logs_guard_closed_register() TO anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION public.dive_register_participant_depth_to_log() FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.dive_register_participant_depth_to_log() TO PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.dive_register_participant_depth_to_log() TO anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION public.dive_registers_before_update() FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.dive_registers_before_update() TO PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.dive_registers_before_update() TO anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION public.dive_registers_propagate_to_logs() FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.dive_registers_propagate_to_logs() TO PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.dive_registers_propagate_to_logs() TO anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION public.enqueue_push_for_message() FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.enqueue_push_for_message() TO PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.enqueue_push_for_message() TO anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION public.enqueue_push_for_notification() FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.enqueue_push_for_notification() TO PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.enqueue_push_for_notification() TO anon, authenticated, service_role;

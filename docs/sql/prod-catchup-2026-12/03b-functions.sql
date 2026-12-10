@@ -738,22 +738,26 @@ $function$;
 -- ===========================================================================
 -- EXECUTE grants (owner postgres keeps EXECUTE implicitly)
 -- ===========================================================================
+-- NOTE (2026-12-10): Lovable's migration tool refuses GRANT ... TO PUBLIC, so the
+-- grants below list anon, authenticated, service_role without PUBLIC. Trigger
+-- functions don't need EXECUTE when triggers fire, and the API roles are granted
+-- explicitly, so the app's access is unchanged.
 REVOKE ALL ON FUNCTION public.ensure_profile() FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.ensure_profile() TO authenticated, service_role;
 REVOKE ALL ON FUNCTION public.guard_client_notification() FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.guard_client_notification() TO PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.guard_client_notification() TO anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION public.handle_new_user() FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.handle_new_user() TO PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.handle_new_user() TO anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION public.limit_training_shares() FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.limit_training_shares() TO PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.limit_training_shares() TO anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION public.notify_admins_group_verification_request() FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.notify_admins_group_verification_request() TO PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.notify_admins_group_verification_request() TO anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION public.notify_group_join() FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.notify_group_join() TO PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.notify_group_join() TO anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION public.notify_training_shared() FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.notify_training_shared() TO PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.notify_training_shared() TO anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION public.protect_group_verified() FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.protect_group_verified() TO PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.protect_group_verified() TO anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION public.register_push_token(p_token text, p_platform text, p_device_id text, p_locale text, p_app_version text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.register_push_token(p_token text, p_platform text, p_device_id text, p_locale text, p_app_version text) TO anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION public.revoke_push_token(p_token text) FROM PUBLIC, anon, authenticated;
@@ -765,4 +769,4 @@ GRANT EXECUTE ON FUNCTION public.sign_libretti_group(_register_id uuid, _group_i
 REVOKE ALL ON FUNCTION public.sign_participants(_register_id uuid, _participant_ids uuid[]) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.sign_participants(_register_id uuid, _participant_ids uuid[]) TO anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION public.sync_chat_membership() FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.sync_chat_membership() TO PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.sync_chat_membership() TO anon, authenticated, service_role;
