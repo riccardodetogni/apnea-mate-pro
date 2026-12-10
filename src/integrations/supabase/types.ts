@@ -1920,6 +1920,13 @@ export type Database = {
         | "dive_log_signed"
         | "register_closed"
         | "dive_log_created"
+        | "group_activity_published"
+        | "group_member_joined"
+        | "group_verification_rejected"
+        | "session_rescheduled"
+        | "event_rescheduled"
+        | "course_rescheduled"
+        | "training_shared"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -2077,6 +2084,13 @@ export const Constants = {
         "dive_log_signed",
         "register_closed",
         "dive_log_created",
+        "group_activity_published",
+        "group_member_joined",
+        "group_verification_rejected",
+        "session_rescheduled",
+        "event_rescheduled",
+        "course_rescheduled",
+        "training_shared",
       ],
     },
   },
