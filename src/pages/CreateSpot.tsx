@@ -18,7 +18,7 @@ const CreateSpot = () => {
   return (
     <AppLayout>
       <div className="flex items-center gap-3 mb-4">
-        <Button
+        <Button aria-label={t("back")}
           variant="ghost"
           size="icon"
           onClick={() => navigate("/spots")}

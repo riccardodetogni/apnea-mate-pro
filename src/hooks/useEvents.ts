@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef } from "react";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { refreshData } from "@/lib/refreshData";
 import { useAuth } from "@/contexts/AuthContext";
-import { fullName } from "@/lib/format";
+import { fullName, localISODate } from "@/lib/format";
+import { uniqueChannel } from "@/lib/realtime";
 
 const sel = (s: string): string => s;
 
@@ -56,7 +58,7 @@ async function fetchEventsPage(
     .from("events")
     .select(sel(EVENT_COLUMNS))
     .eq("status", "active")
-    .gte("end_date", new Date().toISOString().split("T")[0])
+    .gte("end_date", localISODate())
     .order("start_date", { ascending: true })
     .range(from, from + pageSize - 1);
 
@@ -199,7 +201,7 @@ export const useEvents = (groupId?: string, options: { pageSize?: number } = {})
     };
 
     const channel = supabase
-      .channel("event-updates")
+      .channel(uniqueChannel("event-updates"))
       .on("postgres_changes", { event: "*", schema: "public", table: "events" }, invalidate)
       .on("postgres_changes", { event: "*", schema: "public", table: "event_participants" }, invalidate)
       .subscribe();
@@ -212,6 +214,7 @@ export const useEvents = (groupId?: string, options: { pageSize?: number } = {})
   const joinEvent = async (eventId: string) => {
     if (!user) return { error: new Error("Not authenticated") };
     const { error } = await supabase.rpc("rejoin_event", { _event_id: eventId });
+    if (!error) void refreshData("events");
     return { error };
   };
 
@@ -227,6 +230,7 @@ export const useEvents = (groupId?: string, options: { pageSize?: number } = {})
     if (!error && (!data || data.length === 0)) {
       return { error: new Error("No active participation to cancel") };
     }
+    if (!error) void refreshData("events");
     return { error };
   };
 

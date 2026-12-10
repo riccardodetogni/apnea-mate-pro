@@ -2,11 +2,9 @@ import { useNavigate } from "react-router-dom";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
-import { Badge } from "@/components/ui/badge";
-import { Skeleton } from "@/components/ui/skeleton";
-import { ArrowLeft, Search, MapPin, Award, UserCheck, Users } from "lucide-react";
+import { ArrowLeft, Search, Users } from "lucide-react";
 import { useDiscoverFreedivers, SuggestedUser } from "@/hooks/useDiscoverFreedivers";
+import { UserCard, UserCardSkeleton } from "@/components/community/UserCard";
 import { useToast } from "@/hooks/use-toast";
 import { t } from "@/lib/i18n";
 
@@ -25,11 +23,11 @@ const DiscoverFreedivers = () => {
 
   const handleFollow = async (user: SuggestedUser) => {
     const { success, isNowFollowing } = await toggleFollow(user.user_id);
-    
+
     if (success) {
       toast({
         title: isNowFollowing ? `${t("nowFollowing")} ${user.name}` : `${t("noLongerFollowing")} ${user.name}`,
-        description: isNowFollowing 
+        description: isNowFollowing
           ? t("sessionsWillAppear")
           : undefined,
       });
@@ -46,104 +44,11 @@ const DiscoverFreedivers = () => {
     navigate(`/users/${userId}`);
   };
 
-  const getRoleBadge = (role: string | null) => {
-    if (role === "instructor") {
-      return (
-        <Badge variant="secondary" className="bg-accent text-accent-foreground">
-          <Award className="w-3 h-3 mr-1" />
-          {t("instructor")}
-        </Badge>
-      );
-    }
-    if (role === "certified") {
-      return (
-        <Badge variant="secondary" className="bg-white/10 text-primary">
-          <UserCheck className="w-3 h-3 mr-1" />
-          {t("certifiedBadge")}
-        </Badge>
-      );
-    }
-    return null;
-  };
-
-  const UserCard = ({ user }: { user: SuggestedUser }) => {
-    const isFollowing = followingIds.has(user.user_id);
-    
-    return (
-      <div className="bg-card border border-white/8 rounded-xl p-4">
-        <div className="flex items-start gap-3">
-          <Avatar className="w-12 h-12">
-            <AvatarImage src={user.avatar_url || undefined} alt={user.name} />
-            <AvatarFallback className="bg-white/10 text-primary">
-              {user.name.charAt(0).toUpperCase()}
-            </AvatarFallback>
-          </Avatar>
-          
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <h3 className="font-semibold text-card-foreground truncate">
-                {`${user.name}${user.last_name ? ` ${user.last_name}` : ""}`}
-              </h3>
-              {getRoleBadge(user.role)}
-            </div>
-            
-            {user.location && (
-              <div className="flex items-center gap-1 text-sm text-white/55 mt-0.5">
-                <MapPin className="w-3 h-3" />
-                <span className="truncate">{user.location}</span>
-              </div>
-            )}
-            
-            <p className="text-sm text-white/55 mt-1">
-              🏊 {user.activitySummary}
-            </p>
-          </div>
-        </div>
-        
-        <div className="flex gap-2 mt-4">
-          <Button
-            variant={isFollowing ? "outline" : "default"}
-            size="sm"
-            className="flex-1"
-            onClick={() => handleFollow(user)}
-          >
-            {isFollowing ? t("followed") : t("follow")}
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            className="flex-1"
-            onClick={() => handleGoToProfile(user.user_id)}
-          >
-            {t("goToProfile")}
-          </Button>
-        </div>
-      </div>
-    );
-  };
-
-  const UserCardSkeleton = () => (
-    <div className="bg-card border border-white/8 rounded-xl p-4">
-      <div className="flex items-start gap-3">
-        <Skeleton className="w-12 h-12 rounded-full" />
-        <div className="flex-1 space-y-2">
-          <Skeleton className="h-5 w-32" />
-          <Skeleton className="h-4 w-24" />
-          <Skeleton className="h-4 w-40" />
-        </div>
-      </div>
-      <div className="flex gap-2 mt-4">
-        <Skeleton className="h-9 flex-1" />
-        <Skeleton className="h-9 flex-1" />
-      </div>
-    </div>
-  );
-
   return (
     <AppLayout>
       {/* Header */}
       <div className="flex items-center gap-3 mb-6">
-        <button
+        <button aria-label={t("back")}
           onClick={() => navigate("/community")}
           className="p-2 -ml-2 hover:bg-secondary rounded-full transition-colors"
         >
@@ -153,7 +58,7 @@ const DiscoverFreedivers = () => {
       </div>
 
       {/* Search */}
-      <div className="relative mb-6">
+      <div className="relative mb-4">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
         <Input
           placeholder={t("searchFreedivers")}
@@ -162,6 +67,12 @@ const DiscoverFreedivers = () => {
           className="pl-10"
         />
       </div>
+
+      {/* Suggestions hide people you already follow; the directory lists everyone. */}
+      <Button variant="outline" className="w-full mb-6 gap-2" onClick={() => navigate("/users")}>
+        <Users className="w-4 h-4" />
+        {t("viewAllUsers")}
+      </Button>
 
       {/* Gentle suggestion for new users */}
       {followsNobody && !loading && (
@@ -195,7 +106,13 @@ const DiscoverFreedivers = () => {
           </>
         ) : suggestions.length > 0 ? (
           suggestions.map((user) => (
-            <UserCard key={user.id} user={user} />
+            <UserCard
+              key={user.id}
+              user={user}
+              isFollowing={followingIds.has(user.user_id)}
+              onToggleFollow={() => handleFollow(user)}
+              onGoToProfile={() => handleGoToProfile(user.user_id)}
+            />
           ))
         ) : (
           <div className="text-center py-12">

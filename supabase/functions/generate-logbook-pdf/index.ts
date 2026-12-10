@@ -13,6 +13,7 @@
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors'
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { PDFDocument, PDFFont, PDFPage, StandardFonts, rgb } from 'npm:pdf-lib@1.17.1'
+import { formatAppDate, formatAppDateTime } from '../_shared/datetime.ts'
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
 const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY')!
@@ -41,7 +42,10 @@ const L = {
     diveLog: 'Registro immersione',
     logbook: 'Logbook personale',
     person: 'Persona',
-    birth: 'Nato/a il',
+    birth: 'Luogo e data di nascita',
+    personBrevetto: 'Brevetto',
+    apparatus: 'Tipo apparecchio respiratorio',
+    mixture: 'Miscela utilizzata',
     date: 'Data',
     spot: 'Località',
     discipline: 'Disciplina',
@@ -94,8 +98,8 @@ const L = {
     methodCredential: 'Credenziali',
     methodQR: 'QR one-time',
     noSignature: 'Non firmato',
-    // libretto legale (tabella L. 70/2006)
-    librettoLegalTitle: 'Libretto delle immersioni ai sensi della legge 70/2006',
+    // libretto legale (tabella L. 70/2026)
+    librettoLegalTitle: 'Libretto delle immersioni ai sensi della legge 70/2026',
     colName: 'Nominativo',
     colDate: 'Data',
     colPlace: 'Località',
@@ -118,7 +122,10 @@ const L = {
     diveLog: 'Dive record',
     logbook: 'Personal logbook',
     person: 'Person',
-    birth: 'Date of birth',
+    birth: 'Place and date of birth',
+    personBrevetto: 'Certification',
+    apparatus: 'Breathing apparatus',
+    mixture: 'Gas mix',
     date: 'Date',
     spot: 'Spot',
     discipline: 'Discipline',
@@ -142,17 +149,52 @@ const L = {
       'Logbook and Register are tools provided by Apnea Mate under Italian Law 70/2026. Data is self-declared by the user.',
     page: 'Page',
     of: 'of',
-    registerPack: '', registerCheck: '', registerTitle: '', registerDate: '',
-    registerStatus: '', statusDaAprire: '', statusAperto: '', statusChiuso: '',
-    openedAt: '', closedAt: '', retentionUntil: '', maxDepth: '',
-    responsibles: '', participants: '', guest: '', brevetto: '',
-    safetyChecklist: '', yes: '', no: '',
-    librettiAll: '', librettiGroup: '', signatureLine: '', signedAt: '',
-    method: '', methodCredential: '', methodQR: '', noSignature: '',
-    librettoLegalTitle: '', colName: '', colDate: '', colPlace: '', colStart: '',
-    colEnd: '', colApparatus: '', colMixture: '', colPlanned: '', colReached: '',
-    colCenter: '', colInstructor: '', colSignature: '', apparatusApnea: '',
-    mixtureAir: '', responsibleGroup: '',
+    // register
+    registerPack: 'Outing pack — Dive register',
+    registerCheck: 'Dive register — Inspection copy',
+    registerTitle: 'Title',
+    registerDate: 'Outing date',
+    registerStatus: 'Status',
+    statusDaAprire: 'Not opened',
+    statusAperto: 'Open',
+    statusChiuso: 'Closed',
+    openedAt: 'Opened on',
+    closedAt: 'Closed on',
+    retentionUntil: 'Kept until',
+    maxDepth: 'Maximum depth',
+    responsibles: 'Group leaders',
+    participants: 'Participants',
+    guest: 'Guest',
+    brevetto: 'Certification',
+    safetyChecklist: 'Safety checklist',
+    yes: 'Yes',
+    no: 'No',
+    // libretti
+    librettiAll: 'Dive logbooks — Register',
+    librettiGroup: 'Dive logbooks — Group',
+    signatureLine: 'Verifier signature',
+    signedAt: 'Signed on',
+    method: 'Method',
+    methodCredential: 'Credentials',
+    methodQR: 'One-time QR',
+    noSignature: 'Not signed',
+    // legal logbook (Law 70/2026 table)
+    librettoLegalTitle: 'Dive logbook under Italian Law 70/2026',
+    colName: 'Name',
+    colDate: 'Date',
+    colPlace: 'Location',
+    colStart: 'Start time',
+    colEnd: 'End time',
+    colApparatus: 'Breathing apparatus',
+    colMixture: 'Gas mix',
+    colPlanned: 'Planned max depth',
+    colReached: 'Reached max depth',
+    colCenter: 'Centre',
+    colInstructor: 'Instructor',
+    colSignature: 'Signature',
+    apparatusApnea: 'Freediving (no SCUBA)',
+    mixtureAir: 'Air',
+    responsibleGroup: 'Group leader',
   },
 } as const
 
@@ -181,25 +223,15 @@ const sanitize = (s: unknown): string => {
   return out
 }
 
-const fmtDate = (iso: string | null | undefined, locale: Locale): string => {
-  if (!iso) return '\u2014'
-  try {
-    const d = new Date(iso.length <= 10 ? iso + 'T00:00:00' : iso)
-    return d.toLocaleDateString(locale === 'it' ? 'it-IT' : 'en-GB', {
-      day: '2-digit', month: '2-digit', year: 'numeric',
-    })
-  } catch { return String(iso) }
-}
-const fmtDateTime = (iso: string | null | undefined, locale: Locale): string => {
-  if (!iso) return '\u2014'
-  try {
-    const d = new Date(iso)
-    return d.toLocaleString(locale === 'it' ? 'it-IT' : 'en-GB', {
-      day: '2-digit', month: '2-digit', year: 'numeric',
-      hour: '2-digit', minute: '2-digit',
-    })
-  } catch { return String(iso) }
-}
+const fmtDate = (iso: string | null | undefined, locale: Locale): string =>
+  formatAppDate(iso, locale === 'it' ? 'it' : 'en', {
+    day: '2-digit', month: '2-digit', year: 'numeric',
+  })
+const fmtDateTime = (iso: string | null | undefined, locale: Locale): string =>
+  formatAppDateTime(iso, locale === 'it' ? 'it' : 'en', {
+    day: '2-digit', month: '2-digit', year: 'numeric',
+    hour: '2-digit', minute: '2-digit',
+  })
 
 // ---------- Layout helpers ----------
 interface LayoutCtx {
@@ -373,11 +405,15 @@ async function renderDiveLogSingle(
     .eq('id', logId)
     .maybeSingle()
   if (!log) throw new Error('not_found')
+  // '*': birth_place only exists once docs/sql 2026-10 is applied.
   const { data: profile } = await admin
     .from('profiles')
-    .select('name, last_name, birth_date')
+    .select('*')
     .eq('user_id', log.user_id)
     .maybeSingle()
+  const { data: personBrevetto } = log.user_id
+    ? await admin.rpc('brevetto_label_of', { _user_id: log.user_id })
+    : { data: null }
   const { data: sig } = await admin
     .from('dive_log_signatures')
     .select('*')
@@ -394,7 +430,9 @@ async function renderDiveLogSingle(
 
   drawSectionTitle(ctx, l.person, l.diveLog)
   drawKV(ctx, l.person, fullNameOf(profile))
-  if (profile?.birth_date) drawKV(ctx, l.birth, fmtDate(profile.birth_date, locale))
+  const birth = birthText(profile, locale)
+  if (birth) drawKV(ctx, l.birth, birth)
+  drawKV(ctx, l.personBrevetto, (personBrevetto as string | null) ?? '\u2014')
 
   drawSectionTitle(ctx, l.diveLog, l.diveLog)
   drawKV(ctx, l.start, log.start_time ? String(log.start_time).slice(0, 5) : '\u2014')
@@ -402,6 +440,9 @@ async function renderDiveLogSingle(
   drawKV(ctx, l.plannedDepth, log.planned_depth_m != null ? `${log.planned_depth_m} m` : '\u2014')
   drawKV(ctx, l.reachedDepth, log.reached_depth_m != null ? `${log.reached_depth_m} m` : '\u2014')
   drawKV(ctx, l.divesCount, log.dives_count != null ? String(log.dives_count) : '\u2014')
+  // Compliance fields (art. 12, c. 8, L. 70/2026), kept in every export.
+  drawKV(ctx, l.apparatus, log.breathing_apparatus ? l.yes : l.apparatusApnea)
+  drawKV(ctx, l.mixture, log.gas_mix ?? l.mixtureAir)
 
   if (log.outing_type === 'guided') {
     drawSectionTitle(ctx, l.center, l.diveLog)
@@ -426,6 +467,13 @@ async function renderDiveLogSingle(
   drawText(ctx, l.disclaimer, { size: 8, color: [0.45, 0.48, 0.55] })
 }
 
+/** "Genova, 10/05/1990": place when the profile has one (birth_place, docs/sql 2026-10). */
+const birthText = (p: any, locale: Locale): string | null => {
+  const date = p?.birth_date ? fmtDate(p.birth_date, locale) : null
+  const parts = [p?.birth_place, date].filter(Boolean)
+  return parts.length ? parts.join(', ') : null
+}
+
 async function renderLogbookAll(
   admin: ReturnType<typeof createClient>,
   ctx: LayoutCtx,
@@ -434,7 +482,7 @@ async function renderLogbookAll(
 ) {
   const l = L[locale]
   const { data: profile } = await admin
-    .from('profiles').select('name, last_name, birth_date').eq('user_id', userId).maybeSingle()
+    .from('profiles').select('*').eq('user_id', userId).maybeSingle()
   const { data: logs } = await admin
     .from('dive_logs')
     .select('*, spot:spots(name, environment_type)')
@@ -443,7 +491,8 @@ async function renderLogbookAll(
 
   newPage(ctx, l.logbook)
   drawKV(ctx, l.person, fullNameOf(profile))
-  if (profile?.birth_date) drawKV(ctx, l.birth, fmtDate(profile.birth_date, locale))
+  const birth = birthText(profile, locale)
+  if (birth) drawKV(ctx, l.birth, birth)
   drawKV(ctx, l.generatedOn, fmtDateTime(new Date().toISOString(), locale))
   ctx.y -= 6
 
@@ -453,6 +502,8 @@ async function renderLogbookAll(
     drawKV(ctx, l.spot, log.spot?.name ?? log.spot_label ?? '\u2014')
     drawKV(ctx, l.reachedDepth, log.reached_depth_m != null ? `${log.reached_depth_m} m` : '\u2014')
     drawKV(ctx, l.outingType, outingLabel(log.outing_type, locale))
+    drawKV(ctx, l.apparatus, log.breathing_apparatus ? l.yes : l.apparatusApnea)
+    drawKV(ctx, l.mixture, log.gas_mix ?? l.mixtureAir)
     drawKV(ctx, l.verification, verificationLabel(log.verification_status, locale))
   }
   if (!logs || logs.length === 0) {
@@ -475,7 +526,7 @@ async function loadRegisterBundle(admin: ReturnType<typeof createClient>, regist
   const allUids = Array.from(new Set([...respUserIds, ...partUserIds])) as string[]
   const [{ data: profiles }, { data: logs }, { data: sigs }] = await Promise.all([
     allUids.length
-      ? admin.from('profiles').select('user_id, name, last_name, birth_date').in('user_id', allUids)
+      ? admin.from('profiles').select('*').in('user_id', allUids)
       : Promise.resolve({ data: [] as any[] }),
     logIds.length
       ? admin.from('dive_logs').select('id, discipline, reached_depth_m, planned_depth_m, start_time, end_time, center_label, instructor_label, dive_date, spot_label, verification_status, breathing_apparatus, gas_mix').in('id', logIds)
@@ -520,12 +571,17 @@ async function renderRegisterPack(admin: ReturnType<typeof createClient>, ctx: L
     ensureSpace(ctx, 24, l.registerPack)
     const isGuest = !p.user_id
     const name = isGuest ? (p.guest_name ?? l.guest) : fullNameOf(profMap.get(p.user_id))
-    const birth = isGuest ? p.guest_birthdate : profMap.get(p.user_id)?.birth_date
-    const birthText = birth ? ` (${fmtDate(birth, locale)})` : ''
-    drawKV(ctx, `${name}${isGuest ? ` [${l.guest}]` : ''}${birthText}`, p.brevetto_label ?? '\u2014')
+    const born = isGuest
+      ? birthText({ birth_place: p.guest_birthplace, birth_date: p.guest_birthdate }, locale)
+      : birthText(profMap.get(p.user_id), locale)
+    drawKV(ctx, `${name}${isGuest ? ` [${l.guest}]` : ''}${born ? ` (${born})` : ''}`, p.brevetto_label ?? '\u2014')
   }
 
-  if (reg.safety_checklist && typeof reg.safety_checklist === 'object') {
+  if (
+    reg.safety_checklist &&
+    typeof reg.safety_checklist === 'object' &&
+    Object.keys(reg.safety_checklist as Record<string, unknown>).length > 0
+  ) {
     drawSectionTitle(ctx, l.safetyChecklist, l.registerPack)
     for (const [k, v] of Object.entries(reg.safety_checklist as Record<string, unknown>)) {
       drawKV(ctx, k, v ? l.yes : l.no)
@@ -585,7 +641,11 @@ async function renderRegisterCheck(admin: ReturnType<typeof createClient>, ctx: 
     ctx.y -= 4
   }
 
-  if (reg.safety_checklist && typeof reg.safety_checklist === 'object') {
+  if (
+    reg.safety_checklist &&
+    typeof reg.safety_checklist === 'object' &&
+    Object.keys(reg.safety_checklist as Record<string, unknown>).length > 0
+  ) {
     drawSectionTitle(ctx, l.safetyChecklist, l.registerCheck)
     for (const [k, v] of Object.entries(reg.safety_checklist as Record<string, unknown>)) {
       drawKV(ctx, k, v ? l.yes : l.no)
@@ -598,19 +658,20 @@ async function renderRegisterCheck(admin: ReturnType<typeof createClient>, ctx: 
 // ---------- Landscape table helpers (legal "libretto" form) ----------
 const LAND = { w: 841.89, h: 595.28 }
 const LMARGIN = 28
+// Must add up to LAND.w - 2 * LMARGIN (≈786): at 836 the Firma column ran off the page.
 const LCOLS: { key: string; w: number }[] = [
-  { key: 'colName', w: 108 },
-  { key: 'colDate', w: 54 },
-  { key: 'colPlace', w: 104 },
-  { key: 'colStart', w: 40 },
-  { key: 'colEnd', w: 40 },
-  { key: 'colApparatus', w: 78 },
-  { key: 'colMixture', w: 48 },
-  { key: 'colPlanned', w: 52 },
-  { key: 'colReached', w: 52 },
-  { key: 'colCenter', w: 92 },
-  { key: 'colInstructor', w: 84 },
-  { key: 'colSignature', w: 84 },
+  { key: 'colName', w: 100 },
+  { key: 'colDate', w: 52 },
+  { key: 'colPlace', w: 92 },
+  { key: 'colStart', w: 36 },
+  { key: 'colEnd', w: 36 },
+  { key: 'colApparatus', w: 70 },
+  { key: 'colMixture', w: 44 },
+  { key: 'colPlanned', w: 48 },
+  { key: 'colReached', w: 48 },
+  { key: 'colCenter', w: 84 },
+  { key: 'colInstructor', w: 80 },
+  { key: 'colSignature', w: 95 },
 ]
 const LTABLE_W = LCOLS.reduce((a, c) => a + c.w, 0)
 
@@ -862,6 +923,9 @@ Deno.serve(async (req) => {
       filename = `logbook.pdf`
     } else if (type === 'register_pack') {
       await renderRegisterPack(admin, ctx, id!)
+      // "Registro e libretti sono già pronti su carta": the pack carries the
+      // legal libretti table too, with the Firma column left for a pen.
+      await renderLibretti(admin, ctx, id!, null)
       filename = `pacchetto-uscita-${id}.pdf`
     } else if (type === 'register_check') {
       await renderRegisterCheck(admin, ctx, id!)

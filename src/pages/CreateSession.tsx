@@ -1,11 +1,13 @@
 import { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { useProfile } from "@/hooks/useProfile";
 import { useSpots } from "@/hooks/useSpots";
 import { useMyGroups } from "@/hooks/useMyGroups";
+import { notifyGroupActivity } from "@/lib/groupActivityNotifications";
 import { supabase } from "@/integrations/supabase/client";
 import { t, getSessionTypes, getLevels } from "@/lib/i18n";
+import { refreshData } from "@/lib/refreshData";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -38,6 +40,8 @@ import {
 } from "@/components/ui/tooltip";
 import BatchDatePicker, { type SelectedDate } from "@/components/sessions/BatchDatePicker";
 import { CoverImageUpload } from "@/components/ui/CoverImageUpload";
+import { localISODate } from "@/lib/format";
+import { joinOwnSession } from "@/lib/sessionParticipation";
 
 // Map environment_type to session_type
 const environmentToSessionType: Record<string, string> = {
@@ -49,6 +53,8 @@ const environmentToSessionType: Record<string, string> = {
 
 const CreateSession = () => {
   const navigate = useNavigate();
+  // "Create a session here" on a spot page opens this form with ?spot=<id>.
+  const [searchParams] = useSearchParams();
   const { user } = useAuth();
   const { isCertified, isInstructor, loading: profileLoading } = useProfile();
   const { spots, loading: spotsLoading } = useSpots();
@@ -69,11 +75,14 @@ const CreateSession = () => {
   const [form, setForm] = useState({
     title: "",
     description: "",
-    spot_id: "",
+    spot_id: searchParams.get("spot") ?? "",
     group_id: "",
     session_type: "sea_trip",
     level: "all_levels",
-    date: "",
+    // Prefilled with today: the iOS date wheel opens on today, and confirming
+    // it unchanged fires no change event, so "today" could never be picked
+    // (testbook REG-03 open point).
+    date: localISODate(),
     time: "",
     duration_minutes: 60,
     max_participants: 6,
@@ -207,19 +216,22 @@ const CreateSession = () => {
 
           if (error) throw error;
 
-          if (creatorJoins && data) {
-            await supabase
-              .from("session_participants")
-              .insert({
-                session_id: data.id,
-                user_id: user.id,
-                status: "confirmed",
-              });
-          }
+          // The session exists either way; a failed self-join is reported, not thrown.
+          const joinError = creatorJoins && data ? (await joinOwnSession(data.id, user.id)).error : null;
+          if (joinError) console.error("organizer self-join failed", joinError);
 
-          return data;
+          return { ...data, joinFailed: !!joinError };
         })
       );
+
+      void refreshData("sessions");
+      if (form.group_id) {
+        void notifyGroupActivity("session", results.map((r) => r.id));
+      }
+
+      if (results.some((r) => r.joinFailed)) {
+        toast({ title: t("organizerJoinFailed"), variant: "destructive" });
+      }
 
       if (multiMode) {
         toast({
@@ -265,8 +277,8 @@ const CreateSession = () => {
   return (
     <div className="min-h-screen bg-background pb-6">
       {/* Header */}
-      <header className="sticky top-0 bg-background/80 backdrop-blur-sm border-b px-4 py-3 flex items-center gap-3 z-10">
-        <button onClick={() => navigate(-1)} className="w-10 h-10 rounded-full bg-white/90 backdrop-blur-sm border border-border flex items-center justify-center">
+      <header className="sticky top-0 bg-background/80 backdrop-blur-sm border-b px-4 pb-3 flex items-center gap-3 z-10 safe-area-top">
+        <button aria-label={t("back")} onClick={() => navigate(-1)} className="w-10 h-10 rounded-full bg-white/90 backdrop-blur-sm border border-border flex items-center justify-center">
           <ChevronLeft className="w-5 h-5 text-foreground" />
         </button>
         <h1 className="font-semibold text-lg">{t("newSessionTitle")}</h1>
@@ -461,7 +473,7 @@ const CreateSession = () => {
                       className="pl-10"
                       value={form.date}
                       onChange={(e) => setForm({ ...form, date: e.target.value })}
-                      min={new Date().toISOString().split("T")[0]}
+                      min={localISODate()}
                     />
                   </div>
                 </div>

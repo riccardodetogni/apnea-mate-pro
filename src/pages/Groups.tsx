@@ -12,15 +12,32 @@ import { Button } from "@/components/ui/button";
 import { Plus, Loader2, Search } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { LoadMore } from "@/components/common/LoadMore";
+import { useLocationWhen, calculateDistance } from "@/hooks/useUserLocation";
+
+/** Same radius as the Community "nearby" toggle (its saved setting, else 150 km). */
+const nearbyRadiusKm = (): number => {
+  try {
+    const saved = JSON.parse(localStorage.getItem("apnea-mate-community-filters-v5") || "null");
+    if (typeof saved?.radiusKm === "number" && saved.radiusKm > 0) return saved.radiusKm;
+  } catch {
+    // Invalid storage
+  }
+  return 150;
+};
 
 const Groups = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
   const { toast } = useToast();
-  const { groups, loading, joinGroup, hasMore, loadMore, loadAll, isLoadingMore } = useGroups();
+  const { groups, rawGroups, loading, joinGroup, hasMore, loadMore, loadAll, isLoadingMore } = useGroups();
   
+  const [joiningGroupId, setJoiningGroupId] = useState<string | null>(null);
   const [filter, setFilter] = useState<GroupFilter>("all");
   const [searchQuery, setSearchQuery] = useState("");
+  // "Nearby" used to be a no-op. Groups now store coordinates (create/manage map
+  // picker); the position is only asked for once this filter is picked.
+  const nearby = useLocationWhen(filter === "nearby");
+  const radiusKm = useMemo(() => nearbyRadiusKm(), []);
 
   // Search and filters run client-side, so they need the whole list
   const filtersActive = filter !== "all" || searchQuery.trim().length > 0;
@@ -33,7 +50,10 @@ const Groups = () => {
       toast({ title: t("mustLoginToJoin"), variant: "destructive" });
       return;
     }
+    if (joiningGroupId) return;
+    setJoiningGroupId(groupId);
     const { error, isPending } = await joinGroup(groupId);
+    setJoiningGroupId(null);
     if (error) {
       toast({ title: t("error"), description: error.message, variant: "destructive" });
     } else if (isPending) {
@@ -64,12 +84,25 @@ const Groups = () => {
       case "myGroups":
         result = result.filter(g => g.isMember);
         break;
-      case "nearby":
+      case "nearby": {
+        const here = nearby.location;
+        if (!here) return [];
+        const coords = new Map(rawGroups.map((g) => [g.id, g]));
+        result = result
+          .map((g) => {
+            const raw = coords.get(g.id);
+            if (raw?.latitude == null || raw?.longitude == null) return null;
+            const km = calculateDistance(here.latitude, here.longitude, Number(raw.latitude), Number(raw.longitude));
+            return { ...g, distanceKm: Math.round(km) };
+          })
+          .filter((g): g is NonNullable<typeof g> => g !== null && g.distanceKm <= radiusKm)
+          .sort((a, b) => a.distanceKm - b.distanceKm);
         break;
+      }
     }
 
     return result;
-  }, [groups, filter, searchQuery]);
+  }, [groups, rawGroups, filter, searchQuery, nearby.location, radiusKm]);
 
   return (
     <AppLayout>
@@ -109,9 +142,23 @@ const Groups = () => {
         <div className="flex items-center justify-center h-40">
           <Loader2 className="w-6 h-6 animate-spin text-primary" />
         </div>
+      ) : filter === "nearby" && nearby.loading ? (
+        <div className="flex items-center justify-center h-40 gap-2 text-muted">
+          <Loader2 className="w-5 h-5 animate-spin text-primary" />
+          {t("nearbyGroupsLocating")}
+        </div>
+      ) : filter === "nearby" && !nearby.location ? (
+        <div className="text-center py-12 space-y-3">
+          <p className="text-muted">{t("nearbyGroupsNoLocation")}</p>
+          <Button variant="outline" size="sm" onClick={nearby.retry}>
+            {t("retry")}
+          </Button>
+        </div>
       ) : filteredGroups.length === 0 ? (
         <div className="text-center py-12">
-          <p className="text-muted">{t("noGroupsFound")}</p>
+          <p className="text-muted">
+            {filter === "nearby" ? t("nearbyGroupsEmpty", { radius: radiusKm }) : t("noGroupsFound")}
+          </p>
         </div>
       ) : (
         <div className="space-y-3">
@@ -131,6 +178,7 @@ const Groups = () => {
                 isInstructorLed={group.isInstructorLed}
                 groupType={group.groupType}
                 avatarUrl={group.avatarUrl}
+                joining={joiningGroupId === group.id}
                 onJoin={!group.isMember && !group.isPending ? () => handleJoinGroup(group.id) : undefined}
                 onViewProfile={() => navigate(`/groups/${group.id}`)}
               />

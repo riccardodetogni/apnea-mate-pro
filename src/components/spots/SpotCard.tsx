@@ -62,7 +62,7 @@ const SpotCard = ({
       {/* Navigation - only show if not hidden */}
       {!hideNavigation && (
         <div className="flex items-center justify-between mb-3">
-          <button
+          <button aria-label={t("back")}
             onClick={onPrevious}
             disabled={currentIndex === 0}
             className="p-2 rounded-full hover:bg-secondary disabled:opacity-30 disabled:cursor-not-allowed transition-colors"

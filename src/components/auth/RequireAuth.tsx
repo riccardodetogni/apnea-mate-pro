@@ -1,10 +1,11 @@
 import { ReactNode } from "react";
-import { Navigate } from "react-router-dom";
+import { Navigate, useLocation } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { Loader2 } from "lucide-react";
 
 const RequireAuth = ({ children }: { children: ReactNode }) => {
   const { user, loading } = useAuth();
+  const location = useLocation();
 
   if (loading) {
     return (
@@ -15,7 +16,10 @@ const RequireAuth = ({ children }: { children: ReactNode }) => {
   }
 
   if (!user) {
-    return <Navigate to="/admin-login" replace />;
+    // Keep the destination, so a deep link or push tapped while signed out
+    // lands where it pointed once the user has logged in.
+    const next = encodeURIComponent(`${location.pathname}${location.search}`);
+    return <Navigate to={`/auth?next=${next}`} replace />;
   }
 
   return <>{children}</>;

@@ -51,11 +51,15 @@ export const useAllFeedback = (enabled: boolean) => {
       const rows = (data || []) as unknown as Feedback[];
       const ids = Array.from(new Set(rows.map((r) => r.user_id)));
       if (ids.length === 0) return [] as FeedbackWithProfile[];
-      const { data: profiles } = await supabase
-        .from("profiles")
-        .select("user_id, name, last_name, avatar_url, email")
-        .in("user_id", ids);
-      const map = new Map((profiles || []).map((p: any) => [p.user_id, p]));
+      // Emails are private columns: admins read them through an admin-only RPC.
+      const [{ data: profiles }, { data: emails }] = await Promise.all([
+        supabase.from("profiles").select("user_id, name, last_name, avatar_url").in("user_id", ids),
+        supabase.rpc("admin_profile_emails", { p_user_ids: ids }),
+      ]);
+      const emailByUser = new Map((emails || []).map((e) => [e.user_id, e.email]));
+      const map = new Map(
+        (profiles || []).map((p) => [p.user_id, { ...p, email: emailByUser.get(p.user_id) ?? "" }]),
+      );
       const enriched: FeedbackWithProfile[] = rows.map((r) => ({
         ...r,
         profile: map.get(r.user_id) || null,

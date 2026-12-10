@@ -41,11 +41,13 @@ const durationLabel = (start: string | null, end: string | null) => {
   if (!start || !end) return "—";
   const [sh, sm] = start.split(":").map(Number);
   const [eh, em] = end.split(":").map(Number);
-  let mins = eh * 60 + em - (sh * 60 + sm);
-  if (mins < 0) mins += 24 * 60;
+  // Dives don't run past midnight: an end before the start is a typo, not 23h.
+  const mins = eh * 60 + em - (sh * 60 + sm);
+  if (mins <= 0) return "—";
   const h = Math.floor(mins / 60);
   const m = mins % 60;
-  return m ? `${h}h ${m}` : `${h}h`;
+  if (!h) return `${m} min`;
+  return m ? `${h}h ${m}m` : `${h}h`;
 };
 
 const Row = ({ label, value, code }: { label: string; value: React.ReactNode; code?: string }) => (
@@ -71,6 +73,7 @@ const DiveLogDetail = () => {
   const signRequested = useSignRequestedLog();
   const [signRequestOpen, setSignRequestOpen] = useState(false);
   const [signatureOpen, setSignatureOpen] = useState(false);
+  const [signerName, setSignerName] = useState<string | null>(null);
   const [autofirmaOpen, setAutofirmaOpen] = useState(false);
   const [sigMethod, setSigMethod] = useState<string | null>(null);
   const [pdfBusy, setPdfBusy] = useState(false);
@@ -111,6 +114,10 @@ const DiveLogDetail = () => {
 
   const handleSaveEdit = async () => {
     if (!log) return;
+    if (form.start_time && form.end_time && form.end_time <= form.start_time) {
+      toast.error(t("endTimeBeforeStart"));
+      return;
+    }
     try {
       await updateLog.mutateAsync({
         id: log.id,
@@ -153,14 +160,26 @@ const DiveLogDetail = () => {
 
   useEffect(() => {
     if (!id) return;
-    supabase
-      .from("dive_log_signatures")
-      .select("method")
-      .eq("dive_log_id", id)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle()
-      .then(({ data }) => setSigMethod(data?.method ?? null));
+    (async () => {
+      const { data } = await supabase
+        .from("dive_log_signatures")
+        .select("method, verifier_user_id")
+        .eq("dive_log_id", id)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      setSigMethod(data?.method ?? null);
+      if (!data?.verifier_user_id) {
+        setSignerName(null);
+        return;
+      }
+      const { data: signer } = await supabase
+        .from("profiles")
+        .select("name, last_name")
+        .eq("user_id", data.verifier_user_id)
+        .maybeSingle();
+      setSignerName(signer ? fullName(signer) : null);
+    })();
   }, [id, log?.verification_status]);
 
   if (isLoading) {
@@ -193,7 +212,7 @@ const DiveLogDetail = () => {
   return (
     <AppLayout>
       <header className="flex items-center gap-3 mb-4">
-        <button
+        <button aria-label={t("back")}
           onClick={() => navigate(-1)}
           className="w-9 h-9 rounded-full bg-white/80 border border-border flex items-center justify-center"
         >
@@ -215,7 +234,7 @@ const DiveLogDetail = () => {
         <button
           onClick={handleDownloadPdf}
           disabled={pdfBusy}
-          aria-label={t("lbExportAll")}
+          aria-label={t("lbExportRecord")}
           className="w-9 h-9 rounded-full bg-white/80 border border-border flex items-center justify-center disabled:opacity-60"
         >
           <Download className="w-4 h-4" />
@@ -271,6 +290,7 @@ const DiveLogDetail = () => {
         <VerificationBanner
           log={log}
           signatureMethod={sigMethod}
+          signerName={signerName}
           selfManaged={selfManaged}
           onRequestSignature={selfManaged ? undefined : () => setSignatureOpen(true)}
         />
@@ -314,7 +334,7 @@ const DiveLogDetail = () => {
           label={t("dldFieldApparatus")}
           value={log.breathing_apparatus ? t("dldApparatusYes") : t("dldApparatusNo")}
         />
-        <Row label={t("dldFieldGasMix")} value={log.gas_mix ?? "Aria"} />
+        <Row label={t("dldFieldGasMix")} value={log.gas_mix?.trim() || t("gasMixAir")} />
       </section>
       {isOwner && isSigned && (
         <p className="text-xs text-muted-foreground -mt-3 mb-4">{t("dldEditLocked")}</p>
@@ -334,7 +354,14 @@ const DiveLogDetail = () => {
         <Row label={t("dldFieldIdentity")} code="a" value={personName} />
         <Row
           label={t("dldFieldBirth")}
-          value={profile?.birth_date ? new Date(profile.birth_date).toLocaleDateString(getLocale()) : "—"}
+          value={
+            [
+              profile?.birth_place,
+              profile?.birth_date ? new Date(profile.birth_date).toLocaleDateString(getLocale()) : null,
+            ]
+              .filter(Boolean)
+              .join(", ") || "—"
+          }
         />
         <Row
           label={t("dldFieldBrevetto")}

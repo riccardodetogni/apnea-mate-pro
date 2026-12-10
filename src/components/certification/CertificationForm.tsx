@@ -8,6 +8,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { Upload, Loader2, Award } from "lucide-react";
 import { t } from "@/lib/i18n";
+import { CertDisclaimer } from "@/components/register/CertDisclaimer";
 
 const certificationAgencies = [
   "AIDA",
@@ -135,6 +136,10 @@ export const CertificationForm = ({ onSuccess, onCancel }: CertificationFormProp
           <p className="text-sm text-muted">{t("willBeVerified")}</p>
         </div>
       </div>
+
+      {/* Same legal disclaimer as /certifications: certifications are self-declared,
+          Apnea Mate does not verify them. */}
+      <CertDisclaimer />
 
       <div className="space-y-2">
         <Label>{t("certAgencyLabel")}</Label>

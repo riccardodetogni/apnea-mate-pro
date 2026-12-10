@@ -12,6 +12,7 @@ import { useSpots } from "@/hooks/useSpots";
 import SpotSelector from "@/components/spots/SpotSelector";
 import { toast } from "sonner";
 import { t } from "@/lib/i18n";
+import { localISODate } from "@/lib/format";
 
 const CreateRegister = () => {
   const navigate = useNavigate();
@@ -29,7 +30,7 @@ const CreateRegister = () => {
 
   const [title, setTitle] = useState("");
   const [spotId, setSpotId] = useState<string>("");
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(localISODate());
   const [startTime, setStartTime] = useState("");
   const [responsibleCount, setResponsibleCount] = useState(1);
   const [expectedParticipants, setExpectedParticipants] = useState<number | "">("");

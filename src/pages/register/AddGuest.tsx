@@ -16,6 +16,8 @@ import { useRegisterMutations } from "@/hooks/useDiveRegisters";
 import { toast } from "sonner";
 import { z } from "zod";
 import { t } from "@/lib/i18n";
+import { localISODate } from "@/lib/format";
+import { CERTIFICATION_AGENCIES } from "@/lib/certificationAgencies";
 
 const AddGuest = () => {
   const { id } = useParams<{ id: string }>();
@@ -30,8 +32,8 @@ const AddGuest = () => {
       .string()
       .min(1, t("agstErrBirthdateRequired"))
       // A guest cannot be born in the future.
-      .refine((v) => v <= new Date().toISOString().slice(0, 10), t("agstErrBirthdateFuture")),
-    agency: z.string().max(30),
+      .refine((v) => v <= localISODate(), t("agstErrBirthdateFuture")),
+    agency: z.string().max(60),
     brevettoNumber: z.string().trim().max(30),
   });
 
@@ -40,10 +42,13 @@ const AddGuest = () => {
   const [birthplace, setBirthplace] = useState("");
   const [birthdate, setBirthdate] = useState("");
   const [agency, setAgency] = useState("");
+  const [level, setLevel] = useState("");
   const [brevettoNumber, setBrevettoNumber] = useState("");
 
   const handleSubmit = async () => {
-    const parsed = schema.safeParse({ nome, cognome, birthplace, birthdate, agency, brevettoNumber });
+    // Agency and level are entered apart, as in onboarding, and stored as one label.
+    const agencyLabel = [agency, level.trim()].filter(Boolean).join(" ");
+    const parsed = schema.safeParse({ nome, cognome, birthplace, birthdate, agency: agencyLabel, brevettoNumber });
     if (!parsed.success) {
       toast.error(parsed.error.issues[0].message);
       return;
@@ -78,47 +83,55 @@ const AddGuest = () => {
       <div className="card-session !rounded-2xl !p-4 space-y-3">
         <div className="grid grid-cols-2 gap-2">
           <div>
-            <Label className="text-xs text-card-foreground">{t("agstName")}</Label>
-            <Input value={nome} onChange={(e) => setNome(e.target.value)} maxLength={80} />
+            <Label htmlFor="guest-name" className="text-xs text-card-foreground">{t("agstName")}</Label>
+            <Input id="guest-name" value={nome} onChange={(e) => setNome(e.target.value)} maxLength={80} />
           </div>
           <div>
-            <Label className="text-xs text-card-foreground">{t("agstSurname")}</Label>
-            <Input value={cognome} onChange={(e) => setCognome(e.target.value)} maxLength={80} />
+            <Label htmlFor="guest-surname" className="text-xs text-card-foreground">{t("agstSurname")}</Label>
+            <Input id="guest-surname" value={cognome} onChange={(e) => setCognome(e.target.value)} maxLength={80} />
           </div>
         </div>
         <div>
-          <Label className="text-xs text-card-foreground">{t("agstBirthplace")}</Label>
-          <Input value={birthplace} onChange={(e) => setBirthplace(e.target.value)} maxLength={120} />
+          <Label htmlFor="guest-birthplace" className="text-xs text-card-foreground">{t("agstBirthplace")}</Label>
+          <Input id="guest-birthplace" value={birthplace} onChange={(e) => setBirthplace(e.target.value)} maxLength={120} />
         </div>
         <div>
-          <Label className="text-xs text-card-foreground">{t("agstBirthdate")}</Label>
+          <Label htmlFor="guest-birthdate" className="text-xs text-card-foreground">{t("agstBirthdate")}</Label>
           <Input
+            id="guest-birthdate"
             type="date"
-            max={new Date().toISOString().slice(0, 10)}
+            max={localISODate()}
             value={birthdate}
             onChange={(e) => setBirthdate(e.target.value)}
           />
         </div>
         <div>
-          <Label className="text-xs text-card-foreground">{t("agstAgency")}</Label>
+          <Label htmlFor="guest-agency" className="text-xs text-card-foreground">{t("agstAgency")}</Label>
           <Select value={agency} onValueChange={setAgency}>
-            <SelectTrigger>
+            <SelectTrigger id="guest-agency">
               <SelectValue placeholder={t("agstAgencyPh")} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="AIDA 1">AIDA 1</SelectItem>
-              <SelectItem value="AIDA 2">AIDA 2</SelectItem>
-              <SelectItem value="AIDA 3">AIDA 3</SelectItem>
-              <SelectItem value="AIDA 4">AIDA 4</SelectItem>
-              <SelectItem value="Apnea Academy">Apnea Academy</SelectItem>
-              <SelectItem value="FIPSAS">FIPSAS</SelectItem>
+              {CERTIFICATION_AGENCIES.map((a) => (
+                <SelectItem key={a} value={a}>{a}</SelectItem>
+              ))}
               <SelectItem value={t("agstOther")}>{t("agstOther")}</SelectItem>
             </SelectContent>
           </Select>
         </div>
         <div>
-          <Label className="text-xs text-card-foreground">{t("agstBrevettoNumber")}</Label>
-          <Input value={brevettoNumber} onChange={(e) => setBrevettoNumber(e.target.value)} maxLength={30} />
+          <Label htmlFor="guest-level" className="text-xs text-card-foreground">{t("agstLevel")}</Label>
+          <Input
+            id="guest-level"
+            value={level}
+            onChange={(e) => setLevel(e.target.value)}
+            placeholder={t("agstLevelPh")}
+            maxLength={25}
+          />
+        </div>
+        <div>
+          <Label htmlFor="guest-number" className="text-xs text-card-foreground">{t("agstBrevettoNumber")}</Label>
+          <Input id="guest-number" value={brevettoNumber} onChange={(e) => setBrevettoNumber(e.target.value)} maxLength={30} />
         </div>
       </div>
 

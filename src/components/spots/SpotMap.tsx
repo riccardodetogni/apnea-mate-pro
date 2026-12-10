@@ -43,6 +43,8 @@ interface SpotMapProps {
   className?: string;
   events?: MapPoint[];
   courses?: MapPoint[];
+  /** When this changes (e.g. a settled search), the map zooms to what it shows. */
+  fitKey?: string;
 }
 
 export interface MapPoint {
@@ -102,6 +104,11 @@ function radiusForZoom(zoom: number): number {
 }
 
 
+// Last position of the Spot map, kept for the app session. The map is rebuilt
+// on every visit, so opening a spot and coming back used to throw the user back
+// to the default view (testbook UI-02, "perdo il focus sulla mappa").
+let lastView: { center: L.LatLngTuple; zoom: number } | null = null;
+
 const SpotMap = ({
   spots,
   selected,
@@ -110,6 +117,7 @@ const SpotMap = ({
   className,
   events = [],
   courses = [],
+  fitKey,
 }: SpotMapProps) => {
   const mapRef = useRef<L.Map | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -154,7 +162,15 @@ const SpotMap = ({
 
     mapRef.current = L.map(containerRef.current, {
       zoomControl: false,
-    }).setView(defaultCenter, 8);
+    }).setView(lastView?.center ?? defaultCenter, lastView?.zoom ?? 8);
+    // A restored view wins over the first-load "fit all spots".
+    if (lastView) hasFittedBoundsRef.current = true;
+    mapRef.current.on("moveend", () => {
+      const m = mapRef.current;
+      if (!m) return;
+      const c = m.getCenter();
+      lastView = { center: [c.lat, c.lng], zoom: m.getZoom() };
+    });
 
     // Add zoom control to bottom-right to avoid overlap with search
     L.control.zoom({ position: "bottomright" }).addTo(mapRef.current);
@@ -208,6 +224,20 @@ const SpotMap = ({
     mapRef.current.fitBounds(bounds, { padding: [50, 50] });
     hasFittedBoundsRef.current = true;
   }, [spotsWithCoords]);
+
+  // Zoom to the current results: a search used to filter the pins but leave
+  // the map on the whole world.
+  useEffect(() => {
+    if (!mapRef.current || !fitKey) return;
+    const pts: L.LatLngTuple[] = [
+      ...spotsWithCoords.map((s) => [s.latitude!, s.longitude!] as L.LatLngTuple),
+      ...events.map((e) => [e.latitude, e.longitude] as L.LatLngTuple),
+      ...courses.map((c) => [c.latitude, c.longitude] as L.LatLngTuple),
+    ];
+    if (pts.length === 0) return;
+    mapRef.current.fitBounds(L.latLngBounds(pts), { padding: [60, 60], maxZoom: 12 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fitKey]);
 
   // Update markers when spots or selection change
   useEffect(() => {

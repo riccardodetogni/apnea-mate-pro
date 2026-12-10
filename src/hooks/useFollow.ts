@@ -1,7 +1,7 @@
 import { useState, useCallback, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
-import { createNotification } from "@/lib/notifications";
+import { followUser, unfollowUser } from "@/lib/follows";
 
 export const useFollow = (targetUserId: string | undefined) => {
   const { user } = useAuth();
@@ -65,45 +65,13 @@ export const useFollow = (targetUserId: string | undefined) => {
 
     try {
       if (isFollowing) {
-        // Unfollow
-        await supabase
-          .from("follows")
-          .delete()
-          .eq("follower_id", user.id)
-          .eq("following_id", targetUserId);
-        
+        await unfollowUser(user.id, targetUserId);
         setIsFollowing(false);
         setFollowersCount(prev => Math.max(0, prev - 1));
       } else {
-        // Follow
-        await supabase
-          .from("follows")
-          .insert({
-            follower_id: user.id,
-            following_id: targetUserId,
-          });
-        
+        await followUser(user.id, targetUserId);
         setIsFollowing(true);
         setFollowersCount(prev => prev + 1);
-
-        // Get the current user's profile for the notification
-        const { data: followerProfile } = await supabase
-          .from("profiles")
-          .select("name")
-          .eq("user_id", user.id)
-          .single();
-
-        // Create notification for the followed user
-        await createNotification({
-          userId: targetUserId,
-          type: "new_follower",
-          title: "Nuovo follower",
-          message: `${followerProfile?.name || "Un utente"} ha iniziato a seguirti`,
-          metadata: {
-            user_id: user.id,
-            user_name: followerProfile?.name || undefined,
-          },
-        });
       }
     } catch (err) {
       console.error("Error toggling follow:", err);

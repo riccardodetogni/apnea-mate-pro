@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Loader2, ArrowRight, ArrowDown, User, ShieldCheck } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { resolvePostAuthRoute } from "@/lib/ensureProfile";
 import { useAuth } from "@/contexts/AuthContext";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { t } from "@/lib/i18n";
@@ -9,9 +10,11 @@ import { Logo } from "@/components/brand/Logo";
 import { BrandIcon, BrandIconName } from "@/components/brand/BrandIcon";
 import { Button } from "@/components/ui/button";
 import symbolWhite from "@/assets/logos/apnea_mate_pittogramma_white.png";
-import communityAsset from "@/assets/landing/community.png.asset.json";
-import groupsAsset from "@/assets/landing/groups.png.asset.json";
-import spotsAsset from "@/assets/landing/spots.png.asset.json";
+// Bundled files, not Lovable .asset.json links: those point at the prod
+// project's asset store, so the copies synced to staging returned 404.
+import communityShot from "@/assets/landing/community.png";
+import groupsShot from "@/assets/landing/groups.png";
+import spotsShot from "@/assets/landing/spots.png";
 
 const BackgroundSymbols = ({ variant }: { variant: "hero" | "final" }) => {
   const sizeClass =
@@ -146,14 +149,10 @@ const Landing = () => {
     if (!user) return;
     setRoutingAuthed(true);
     (async () => {
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("name, location")
-        .eq("user_id", user.id)
-        .single();
-      navigate(profile?.location ? "/community" : "/onboarding", { replace: true });
+      navigate(await resolvePostAuthRoute(user.id), { replace: true });
     })();
   }, [user, navigate]);
+
 
   if (loading || routingAuthed) {
     return (
@@ -381,7 +380,7 @@ const Landing = () => {
               </div>
             </div>
             <div className="order-1 md:order-2">
-              <PhoneMockup src={communityAsset.url} alt="Apnea Mate community feed" />
+              <PhoneMockup src={communityShot} alt="Apnea Mate community feed" />
             </div>
           </div>
         </section>
@@ -390,7 +389,7 @@ const Landing = () => {
         <section className="px-5 sm:px-8 pb-14 sm:pb-20">
           <div className="max-w-5xl mx-auto grid md:grid-cols-2 gap-10 md:gap-12 items-center">
             <div className="order-1">
-              <PhoneMockup src={groupsAsset.url} alt="Apnea Mate groups list" />
+              <PhoneMockup src={groupsShot} alt="Apnea Mate groups list" />
             </div>
             <div className="order-2">
               <p
@@ -537,7 +536,7 @@ const Landing = () => {
             </ol>
             </div>
             <div className="order-1 md:order-2 md:sticky md:top-8">
-              <PhoneMockup src={spotsAsset.url} alt="Apnea Mate spots map" />
+              <PhoneMockup src={spotsShot} alt="Apnea Mate spots map" />
             </div>
           </div>
         </section>

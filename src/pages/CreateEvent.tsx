@@ -7,15 +7,19 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { LocationAutocomplete } from "@/components/ui/LocationAutocomplete";
+import { LocationPickerField } from "@/components/spots/LocationPicker";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { t, getEventTypes } from "@/lib/i18n";
+import { refreshData } from "@/lib/refreshData";
 import { ChevronLeft, Loader2, Plus, Trash2 } from "lucide-react";
 import { useOwnedGroups } from "@/hooks/useOwnedGroups";
 import { useProfile } from "@/hooks/useProfile";
+import { notifyGroupActivity } from "@/lib/groupActivityNotifications";
 import { CoverImageUpload } from "@/components/ui/CoverImageUpload";
+import { localISODate } from "@/lib/format";
 
 interface ScheduleDay {
   day_number: number;
@@ -39,7 +43,7 @@ const CreateEvent = () => {
     title: "",
     description: "",
     event_type: "stage",
-    start_date: "",
+    start_date: localISODate(), // iOS date wheel cannot "pick" today unchanged
     end_date: "",
     location: "",
     latitude: null as number | null,
@@ -78,6 +82,15 @@ const CreateEvent = () => {
   const handleSubmit = async () => {
     if (!user || !form.title || !form.start_date || !form.end_date) {
       toast({ title: t("fillRequiredFields"), variant: "destructive" });
+      return;
+    }
+    // ISO dates compare as strings. A course saved "10 Dec – 5 Dec" went through.
+    if (form.end_date < form.start_date) {
+      toast({ title: t("endDateBeforeStart"), variant: "destructive" });
+      return;
+    }
+    if (form.start_date < localISODate()) {
+      toast({ title: t("startDateInPast"), variant: "destructive" });
       return;
     }
 
@@ -123,7 +136,10 @@ const CreateEvent = () => {
         }
       }
 
+      if (form.group_id) void notifyGroupActivity("event", [event.id]);
+
       toast({ title: t("eventCreated") });
+      void refreshData("events");
       navigate(`/events/${event.id}`);
     } catch (err: any) {
       toast({ title: t("error"), description: err.message, variant: "destructive" });
@@ -136,7 +152,7 @@ const CreateEvent = () => {
     <AppLayout>
       <header className="mb-6 pt-4">
         <div className="flex items-center gap-3 mb-4">
-          <button onClick={() => navigate(-1)} className="w-10 h-10 rounded-full bg-white/90 backdrop-blur-sm border border-border flex items-center justify-center">
+          <button aria-label={t("back")} onClick={() => navigate(-1)} className="w-10 h-10 rounded-full bg-white/90 backdrop-blur-sm border border-border flex items-center justify-center">
             <ChevronLeft className="w-5 h-5 text-foreground" />
           </button>
           <h1 className="text-2xl font-bold text-foreground">{t("createEvent")}</h1>
@@ -203,11 +219,11 @@ const CreateEvent = () => {
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-2">
             <Label>{t("startDate")}</Label>
-            <Input type="date" value={form.start_date} onChange={e => setForm(f => ({ ...f, start_date: e.target.value }))} />
+            <Input type="date" value={form.start_date} min={localISODate()} onChange={e => setForm(f => ({ ...f, start_date: e.target.value }))} />
           </div>
           <div className="space-y-2">
             <Label>{t("endDate")}</Label>
-            <Input type="date" value={form.end_date} onChange={e => setForm(f => ({ ...f, end_date: e.target.value }))} />
+            <Input type="date" value={form.end_date} min={form.start_date || undefined} onChange={e => setForm(f => ({ ...f, end_date: e.target.value }))} />
           </div>
         </div>
 
@@ -220,6 +236,12 @@ const CreateEvent = () => {
           />
         </div>
 
+        <LocationPickerField
+          latitude={form.latitude}
+          longitude={form.longitude}
+          onChange={(lat, lng) => setForm(f => ({ ...f, latitude: lat, longitude: lng }))}
+        />
+
         <div className="space-y-2">
           <Label>{t("maxParticipants")} ({t("unlimitedParticipants")})</Label>
           <Input type="number" min={0} value={form.max_participants} onChange={e => setForm(f => ({ ...f, max_participants: parseInt(e.target.value) || 0 }))} />
@@ -227,7 +249,7 @@ const CreateEvent = () => {
 
         {isInstructor && (
           <div className="flex items-center justify-between">
-            <Label>{t("paidSession")}</Label>
+            <Label>{t("paidActivity")}</Label>
             <Switch checked={form.is_paid} onCheckedChange={v => setForm(f => ({ ...f, is_paid: v }))} />
           </div>
         )}
@@ -252,7 +274,7 @@ const CreateEvent = () => {
                 <div key={i} className="p-3 bg-secondary rounded-xl space-y-2">
                   <div className="flex items-center justify-between">
                     <span className="text-sm font-medium">{t("dayLabel")} {day.day_number}</span>
-                    <button onClick={() => removeScheduleDay(i)} className="text-destructive"><Trash2 className="w-4 h-4" /></button>
+                    <button aria-label={t("delete")} onClick={() => removeScheduleDay(i)} className="text-destructive"><Trash2 className="w-4 h-4" /></button>
                   </div>
                   <Input value={day.title} onChange={e => updateScheduleDay(i, "title", e.target.value)} placeholder={t("scheduleDayTitlePlaceholder")} />
                   <Textarea value={day.description} onChange={e => updateScheduleDay(i, "description", e.target.value)} placeholder={t("scheduleDayDetailsPlaceholder")} rows={2} />

@@ -1,6 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { useAuth } from "@/contexts/AuthContext";
 
 export interface UserProfileData {
   id: string;
@@ -28,17 +27,9 @@ export interface UserSession {
   } | null;
 }
 
-export interface SharedGroup {
-  id: string;
-  name: string;
-  location: string;
-}
-
 export const useUserProfile = (userId: string | undefined) => {
-  const { user: currentUser } = useAuth();
   const [profile, setProfile] = useState<UserProfileData | null>(null);
   const [sessions, setSessions] = useState<UserSession[]>([]);
-  const [sharedGroups, setSharedGroups] = useState<SharedGroup[]>([]);
   const [role, setRole] = useState<string>("regular");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -112,48 +103,13 @@ export const useUserProfile = (userId: string | undefined) => {
           }))
         );
       }
-
-      // Fetch shared groups (if current user is logged in)
-      if (currentUser && currentUser.id !== userId) {
-        // Get groups the target user is in
-        const { data: targetGroups } = await supabase
-          .from("group_members")
-          .select("group_id")
-          .eq("user_id", userId);
-
-        if (targetGroups && targetGroups.length > 0) {
-          const targetGroupIds = targetGroups.map(g => g.group_id);
-
-          // Get groups the current user is in that overlap
-          const { data: currentUserGroups } = await supabase
-            .from("group_members")
-            .select("group_id")
-            .eq("user_id", currentUser.id)
-            .in("group_id", targetGroupIds);
-
-          if (currentUserGroups && currentUserGroups.length > 0) {
-            const sharedGroupIds = currentUserGroups.map(g => g.group_id);
-
-            // Fetch group details
-            const { data: groupDetails } = await supabase
-              .from("groups")
-              .select("id, name, location")
-              .in("id", sharedGroupIds)
-              .limit(3);
-
-            if (groupDetails) {
-              setSharedGroups(groupDetails);
-            }
-          }
-        }
-      }
     } catch (err) {
       console.error("Error fetching user profile:", err);
       setError("Failed to load profile");
     } finally {
       setLoading(false);
     }
-  }, [userId, currentUser]);
+  }, [userId]);
 
   useEffect(() => {
     fetchProfile();
@@ -165,7 +121,6 @@ export const useUserProfile = (userId: string | undefined) => {
   return {
     profile,
     sessions,
-    sharedGroups,
     role,
     loading,
     error,

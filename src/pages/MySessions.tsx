@@ -2,8 +2,9 @@ import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { useMyParticipations, MyCreatedSession } from "@/hooks/useMyParticipations";
+import { useMyEventsAndCourses } from "@/hooks/useMyEventsAndCourses";
 import { useSessions } from "@/hooks/useSessions";
-import { t, mapSessionType } from "@/lib/i18n";
+import { t, mapSessionType, getLocale } from "@/lib/i18n";
 import { fullName } from "@/lib/format";
 
 import { Button } from "@/components/ui/button";
@@ -33,7 +34,7 @@ const formatDate = (dateTime: string): string => {
     hour: "2-digit",
     minute: "2-digit",
   };
-  return date.toLocaleDateString("it-IT", options);
+  return date.toLocaleDateString(getLocale(), options);
 };
 
 const MySessions = () => {
@@ -48,6 +49,7 @@ const MySessions = () => {
     loading, 
     cancelParticipation 
   } = useMyParticipations();
+  const { data: myActivities = [] } = useMyEventsAndCourses();
   const {
     rawSessions: availableRawSessions,
     hasMore: hasMoreAvailable,
@@ -189,8 +191,8 @@ const MySessions = () => {
   if (loading) {
     return (
       <div className="min-h-screen bg-background">
-        <header className="sticky top-0 bg-background/80 backdrop-blur-sm border-b px-4 py-3 flex items-center gap-3 z-10">
-          <button onClick={() => navigate("/community")} className="w-10 h-10 rounded-full bg-white/90 backdrop-blur-sm border border-border flex items-center justify-center">
+        <header className="sticky top-0 bg-background/80 backdrop-blur-sm border-b px-4 pb-3 flex items-center gap-3 z-10 safe-area-top">
+          <button aria-label={t("back")} onClick={() => navigate("/community")} className="w-10 h-10 rounded-full bg-white/90 backdrop-blur-sm border border-border flex items-center justify-center">
             <ChevronLeft className="w-5 h-5 text-foreground" />
           </button>
           <h1 className="font-semibold text-lg">{t("mySessions")}</h1>
@@ -205,25 +207,30 @@ const MySessions = () => {
 
   const hasAny = pendingParticipations.length > 0 || 
                  confirmedParticipations.length > 0 ||
+                 myActivities.length > 0 ||
                  createdWithPendingRequests.length > 0 ||
                  createdWithoutPendingRequests.length > 0;
 
   return (
     <div className="min-h-screen bg-background pb-6">
       {/* Header */}
-      <header className="sticky top-0 bg-background/80 backdrop-blur-sm border-b px-4 py-3 flex items-center gap-3 z-10">
-          <button onClick={() => navigate("/community")} className="w-10 h-10 rounded-full bg-white/90 backdrop-blur-sm border border-border flex items-center justify-center">
+      <header className="sticky top-0 bg-background/80 backdrop-blur-sm border-b px-4 pb-3 flex items-center gap-3 z-10 safe-area-top">
+          <button aria-label={t("back")} onClick={() => navigate("/community")} className="w-10 h-10 rounded-full bg-white/90 backdrop-blur-sm border border-border flex items-center justify-center">
             <ChevronLeft className="w-5 h-5 text-foreground" />
         </button>
         <h1 className="font-semibold text-lg flex-1">{t("mySessions")}</h1>
         <div className="flex gap-1">
           <button
+            aria-label={t("listView")}
+            aria-pressed={viewMode === "list"}
             onClick={() => setViewMode("list")}
             className={`w-9 h-9 rounded-lg flex items-center justify-center transition-colors ${viewMode === "list" ? "bg-primary/10 text-primary" : "text-muted-foreground hover:text-foreground"}`}
           >
             <List className="w-4.5 h-4.5" />
           </button>
           <button
+            aria-label={t("calendarView")}
+            aria-pressed={viewMode === "calendar"}
             onClick={() => setViewMode("calendar")}
             className={`w-9 h-9 rounded-lg flex items-center justify-center transition-colors ${viewMode === "calendar" ? "bg-primary/10 text-primary" : "text-muted-foreground hover:text-foreground"}`}
           >
@@ -290,6 +297,43 @@ const MySessions = () => {
                 <div className="space-y-3">
                   {confirmedParticipations.map(p => (
                     <SessionCard key={p.id} participation={p} isPending={false} />
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Events and courses */}
+            {myActivities.length > 0 && (
+              <div>
+                <h2 className="text-sm font-medium text-muted mb-3 flex items-center gap-2">
+                  <CalendarDays className="w-4 h-4 text-primary" />
+                  {t("myEventsCoursesSection")} ({myActivities.length})
+                </h2>
+                <div className="space-y-3">
+                  {myActivities.map((a) => (
+                    <button
+                      key={`${a.kind}:${a.id}`}
+                      onClick={() => navigate(`/${a.kind === "event" ? "events" : "courses"}/${a.id}`, { state: { from: "/my-sessions" } })}
+                      className="card-session w-full p-4 text-left hover:border-primary/30 transition-colors cursor-pointer"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="text-[11px] uppercase tracking-wide text-[hsl(var(--card-muted))]">
+                            {a.kind === "event" ? t("eventLabel") : t("courseLabel")}
+                          </p>
+                          <h3 className="font-semibold text-card-foreground truncate">{a.title}</h3>
+                          <p className="text-sm text-[hsl(var(--card-muted))] mt-0.5">
+                            {new Date(`${a.start_date}T12:00:00`).toLocaleDateString(getLocale(), { day: "numeric", month: "short" })}
+                            {a.end_date !== a.start_date &&
+                              ` – ${new Date(`${a.end_date}T12:00:00`).toLocaleDateString(getLocale(), { day: "numeric", month: "short", year: "numeric" })}`}
+                            {a.location ? ` · ${a.location}` : ""}
+                          </p>
+                        </div>
+                        <span className="text-[11px] font-semibold px-2 py-1 rounded-full bg-primary/10 text-primary shrink-0">
+                          {a.role === "organizer" ? t("organizerLabel") : a.role === "pending" ? t("waitingBadge") : t("confirmedBadge")}
+                        </span>
+                      </div>
+                    </button>
                   ))}
                 </div>
               </div>

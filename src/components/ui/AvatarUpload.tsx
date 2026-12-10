@@ -4,6 +4,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Camera, Loader2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
+import { t } from "@/lib/i18n";
 
 interface AvatarUploadProps {
   currentUrl: string | null;
@@ -50,8 +51,8 @@ export const AvatarUpload = ({
     // Validate file type
     if (!file.type.startsWith("image/")) {
       toast({
-        title: "Errore",
-        description: "Seleziona un file immagine valido",
+        title: t("error"),
+        description: t("uploadInvalidImage"),
         variant: "destructive",
       });
       return;
@@ -60,8 +61,8 @@ export const AvatarUpload = ({
     // Validate file size (max 5MB)
     if (file.size > 5 * 1024 * 1024) {
       toast({
-        title: "Errore",
-        description: "L'immagine deve essere inferiore a 5MB",
+        title: t("error"),
+        description: t("uploadTooLarge5"),
         variant: "destructive",
       });
       return;
@@ -102,14 +103,14 @@ export const AvatarUpload = ({
       onUpload(publicUrl);
 
       toast({
-        title: "Foto aggiornata!",
-        description: "La tua immagine è stata caricata con successo",
+        title: t("avatarUpdated"),
+        description: t("avatarUpdatedDesc"),
       });
     } catch (error: any) {
       console.error("Upload error:", error);
       setPreviewUrl(null);
       toast({
-        title: "Errore durante il caricamento",
+        title: t("uploadFailed"),
         description: error.message || "Riprova più tardi",
         variant: "destructive",
       });

@@ -5,6 +5,8 @@ import { t } from "@/lib/i18n";
 interface SearchBarProps {
   onSearch?: (query: string) => void;
   loading?: boolean;
+  /** The query currently searched; when it is cleared elsewhere (e.g. "Chiudi"), the input empties too. */
+  value?: string;
   nearbyFilterActive?: boolean;
   onToggleNearbyFilter?: () => void;
 }
@@ -12,11 +14,16 @@ interface SearchBarProps {
 export const SearchBar = ({ 
   onSearch, 
   loading,
+  value,
   nearbyFilterActive = false,
   onToggleNearbyFilter,
 }: SearchBarProps) => {
   const [query, setQuery] = useState("");
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    if (value === "") setQuery("");
+  }, [value]);
 
   // Debounce search
   useEffect(() => {
@@ -51,13 +58,14 @@ export const SearchBar = ({
         )}
         <input
           type="text"
+          enterKeyHint="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder={t("searchPlaceholder")}
           className="border-none bg-transparent w-full text-sm text-foreground outline-none placeholder:text-muted"
         />
         {query && (
-          <button 
+          <button aria-label={t("clear")} 
             onClick={handleClear}
             className="p-1 hover:bg-secondary rounded-full"
           >

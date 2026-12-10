@@ -20,6 +20,7 @@ import { cn } from "@/lib/utils";
 import { Spot } from "@/hooks/useSpots";
 import SpotMap from "./SpotMap";
 import SpotCreator from "./SpotCreator";
+import { environmentLabel } from "@/lib/spotEnvironment";
 interface SpotSelectorProps {
   spots: Spot[];
   selectedSpotId: string;
@@ -53,7 +54,7 @@ const SpotSelector = ({
       (spot) =>
         spot.name.toLowerCase().includes(query) ||
         spot.location.toLowerCase().includes(query) ||
-        spot.environment_type.toLowerCase().includes(query)
+        environmentLabel(spot.environment_type).toLowerCase().includes(query)
     );
   }, [spots, searchQuery]);
 
@@ -109,7 +110,7 @@ const SpotSelector = ({
           </div>
         </div>
         <div className="relative">
-          <div className="absolute top-2 left-2 right-2 z-[1000]">
+          <div className="absolute top-2 left-2 right-2 z-10">
             <div className="relative">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
               <Input
@@ -196,7 +197,7 @@ const SpotSelector = ({
                         </span>
                       </div>
                       <span className="text-xs text-muted-foreground capitalize">
-                        {spot.environment_type.replace("_", " ")}
+                        {environmentLabel(spot.environment_type)}
                       </span>
                     </CommandItem>
                   ))}

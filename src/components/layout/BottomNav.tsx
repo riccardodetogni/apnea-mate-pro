@@ -2,22 +2,26 @@ import { ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Globe, MessageCircle, LayoutGrid } from "lucide-react";
 import { t } from "@/lib/i18n";
+import { useLanguage } from "@/contexts/LanguageContext";
 import { useConversations } from "@/hooks/useConversations";
 import { BrandIcon } from "@/components/brand/BrandIcon";
 
+// Labels are looked up at render: a t() call here ran once at import, so the
+// bar kept the language the app started in ("Gruppi" in the English UI).
 const navItems: Array<{
   path: string;
-  label: string;
+  label: () => string;
   renderIcon: () => ReactNode;
 }> = [
-  { path: "/community", label: t("navCommunity"), renderIcon: () => <Globe className="w-5 h-5" /> },
-  { path: "/spots", label: t("navSpot"), renderIcon: () => <BrandIcon name="spot" variant="color" size={24} /> },
-  { path: "/messages", label: "Messaggi", renderIcon: () => <MessageCircle className="w-5 h-5" /> },
-  { path: "/groups", label: t("navGroups"), renderIcon: () => <BrandIcon name="gruppi" variant="color" size={24} /> },
-  { path: "/tools", label: "Tools", renderIcon: () => <LayoutGrid className="w-5 h-5" /> },
+  { path: "/community", label: () => t("navCommunity"), renderIcon: () => <Globe className="w-5 h-5" /> },
+  { path: "/spots", label: () => t("navSpot"), renderIcon: () => <BrandIcon name="spot" variant="color" size={24} alt="" /> },
+  { path: "/messages", label: () => t("navMessages"), renderIcon: () => <MessageCircle className="w-5 h-5" /> },
+  { path: "/groups", label: () => t("navGroups"), renderIcon: () => <BrandIcon name="gruppi" variant="color" size={24} alt="" /> },
+  { path: "/tools", label: () => "Tools", renderIcon: () => <LayoutGrid className="w-5 h-5" /> },
 ];
 
 export const BottomNav = () => {
+  useLanguage(); // re-render on language switch
   const location = useLocation();
   const navigate = useNavigate();
   const { totalUnread } = useConversations();
@@ -49,7 +53,7 @@ export const BottomNav = () => {
                   </span>
                 )}
               </div>
-              <span>{label}</span>
+              <span>{label()}</span>
             </button>
           );
         })}

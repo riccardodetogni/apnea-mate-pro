@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef } from "react";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { refreshData } from "@/lib/refreshData";
 import { useAuth } from "@/contexts/AuthContext";
-import { fullName } from "@/lib/format";
+import { fullName, localISODate } from "@/lib/format";
+import { uniqueChannel } from "@/lib/realtime";
 
 const sel = (s: string): string => s;
 
@@ -55,7 +57,7 @@ async function fetchCoursesPage(
     .from("courses")
     .select(sel(COURSE_COLUMNS))
     .eq("status", "active")
-    .gte("end_date", new Date().toISOString().split("T")[0])
+    .gte("end_date", localISODate())
     .order("start_date", { ascending: true })
     .range(from, from + pageSize - 1);
 
@@ -190,7 +192,7 @@ export const useCourses = (groupId?: string, options: { pageSize?: number } = {}
     };
 
     const channel = supabase
-      .channel("course-updates")
+      .channel(uniqueChannel("course-updates"))
       .on("postgres_changes", { event: "*", schema: "public", table: "courses" }, invalidate)
       .on("postgres_changes", { event: "*", schema: "public", table: "course_participants" }, invalidate)
       .subscribe();
@@ -203,6 +205,7 @@ export const useCourses = (groupId?: string, options: { pageSize?: number } = {}
   const joinCourse = async (courseId: string) => {
     if (!user) return { error: new Error("Not authenticated") };
     const { error } = await supabase.rpc("rejoin_course", { _course_id: courseId });
+    if (!error) void refreshData("courses");
     return { error };
   };
 
@@ -218,6 +221,7 @@ export const useCourses = (groupId?: string, options: { pageSize?: number } = {}
     if (!error && (!data || data.length === 0)) {
       return { error: new Error("No active participation to cancel") };
     }
+    if (!error) void refreshData("courses");
     return { error };
   };
 

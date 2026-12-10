@@ -13,7 +13,7 @@ export default defineTool({
     }
     const { data, error } = await supabaseForUser(ctx)
       .from("profiles")
-      .select("name,last_name,bio,location,freediving_since,has_insurance,email,avatar_url")
+      .select("name,last_name,bio,location,freediving_since,has_insurance,avatar_url")
       .eq("user_id", ctx.getUserId())
       .maybeSingle();
     if (error) return { content: [{ type: "text", text: error.message }], isError: true };

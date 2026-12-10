@@ -15,3 +15,20 @@ project_id = "vjvhaegbfjepysptcygz"
     verify_jwt = false
   [functions.send-launch-announcement]
     verify_jwt = false
+  # --- Added by the Dec 2026 staging promotion (same settings as staging) ---
+  # Drains the push queue; only the scheduler may call it. The function checks
+  # the bearer itself (service-role key or LOVABLE_CRON_SECRET), so the gateway
+  # JWT check is off: the managed cron secret is not a JWT.
+  [functions.dispatch-push-notifications]
+    verify_jwt = false
+  # Scheduled sender of cancellation emails; checks the bearer itself
+  # (service-role key or LOVABLE_CRON_SECRET).
+  [functions.send-cancellation-emails]
+    verify_jwt = false
+  # Reads the caller's own JWT to decide whose account to delete.
+  [functions.delete-account]
+    verify_jwt = true
+  [functions.handle-email-events]
+    verify_jwt = false
+  [functions.send-waitlist-confirmation]
+    verify_jwt = false

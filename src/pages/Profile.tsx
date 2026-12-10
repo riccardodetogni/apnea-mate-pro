@@ -5,7 +5,6 @@ import { Switch } from "@/components/ui/switch";
 import { useAuth } from "@/contexts/AuthContext";
 import { useProfile } from "@/hooks/useProfile";
 import { usePersonalBests } from "@/hooks/usePersonalBests";
-import { useReviews } from "@/hooks/useReviews";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { t } from "@/lib/i18n";
 import { CertificationStatusBadge, CertificationBadge } from "@/components/certification/CertificationStatus";
@@ -13,12 +12,12 @@ import { CertificationForm } from "@/components/certification/CertificationForm"
 import { PersonalBestsCard } from "@/components/profile/PersonalBestsCard";
 import { ProfileEditDialog } from "@/components/profile/ProfileEditDialog";
 import { CompleteProfileDialog } from "@/components/profile/CompleteProfileDialog";
-import { ReviewSummary } from "@/components/reviews/ReviewSummary";
-import { ReviewCard } from "@/components/reviews/ReviewCard";
+import { DeleteAccountDialog } from "@/components/profile/DeleteAccountDialog";
+import { MyGroupsSection } from "@/components/profile/MyGroupsSection";
 
 import { AvatarUpload } from "@/components/ui/AvatarUpload";
 import { FeedbackSheet } from "@/components/feedback/FeedbackSheet";
-import { fullName } from "@/lib/format";
+import { fullName, yearsFreediving } from "@/lib/format";
 import { 
   Settings, 
   LogOut, 
@@ -30,9 +29,10 @@ import {
   Plus,
   Eye,
   Pencil,
-  Star,
   Mail,
   MessageSquare,
+  CalendarPlus,
+  Trash2,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import {
@@ -53,15 +53,15 @@ const Profile = () => {
   const { user, signOut } = useAuth();
   const { profile, role, certification, loading, isCertified, isAdmin, updateProfile } = useProfile();
   const { personalBests, upsertPersonalBests, toggleVisibility } = usePersonalBests();
-  const { reviews, stats } = useReviews(user?.id);
   const { language, setLanguage } = useLanguage();
   const navigate = useNavigate();
   const [certDialogOpen, setCertDialogOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [completeProfileOpen, setCompleteProfileOpen] = useState(false);
+  const [deleteAccountOpen, setDeleteAccountOpen] = useState(false);
 
   // Inline edit state
-  const [editField, setEditField] = useState<"name" | "bio" | "location" | "insurance_provider" | "freediving_since" | "instructor_brevetto_label" | null>(null);
+  const [editField, setEditField] = useState<"name" | "bio" | "location" | "birth_place" | "insurance_provider" | "freediving_since" | "instructor_brevetto_label" | null>(null);
   
 
 
@@ -74,12 +74,16 @@ const Profile = () => {
     setLanguage(language === "it" ? "en" : "it");
   };
 
-  const handleFieldSave = async (value: string) => {
+  const handleFieldSave = async (value: string, lastName?: string) => {
     if (!editField) return;
     const update: Record<string, any> = {};
-    if (editField === "name") update.name = value;
+    if (editField === "name") {
+      update.name = value;
+      if (lastName) update.last_name = lastName;
+    }
     else if (editField === "bio") update.bio = value || null;
     else if (editField === "location") update.location = value || null;
+    else if (editField === "birth_place") update.birth_place = value || null;
     else if (editField === "insurance_provider") update.insurance_provider = value || null;
     else if (editField === "freediving_since") {
       const yr = parseInt(value, 10);
@@ -97,17 +101,34 @@ const Profile = () => {
     );
   }
 
-  if (!user || !profile) {
+  if (!user) {
     return null;
   }
+
+  // A signed-in user with no profile row still needs to finish onboarding.
+  if (!profile) {
+    return (
+      <div className="min-h-screen bg-background flex flex-col items-center justify-center gap-4 px-6 text-center">
+        <p className="text-muted-foreground">
+          {language === "it"
+            ? "Completa il tuo profilo per continuare."
+            : "Complete your profile to continue."}
+        </p>
+        <Button onClick={() => navigate("/onboarding")}>
+          {language === "it" ? "Completa il profilo" : "Complete profile"}
+        </Button>
+      </div>
+    );
+  }
+
 
   const needsProfileCompletion = !profile.last_name || !profile.birth_date;
 
   return (
     <div className="min-h-screen bg-background">
       {/* Header */}
-      <header className="sticky top-0 bg-background/80 backdrop-blur-sm border-b px-4 py-3 flex items-center gap-3 z-10">
-        <button
+      <header className="sticky top-0 bg-background/80 backdrop-blur-sm border-b px-4 pb-3 flex items-center gap-3 z-10 safe-area-top">
+        <button aria-label={t("back")}
           onClick={() => navigate("/community")}
           className="w-10 h-10 rounded-full bg-white/90 backdrop-blur-sm border border-border flex items-center justify-center"
         >
@@ -181,6 +202,23 @@ const Profile = () => {
             </button>
           )}
 
+          {/* Place of birth: printed on registers and libretti (L. 70/2026) */}
+          <button
+            onClick={() => setEditField("birth_place")}
+            className="flex items-center justify-center gap-1 mt-1 group mx-auto"
+          >
+            {profile.birth_place ? (
+              <span className="text-sm text-[hsl(var(--card-muted))]">
+                {t("bornIn", { place: profile.birth_place })}
+              </span>
+            ) : (
+              <span className="flex items-center gap-1 text-sm text-primary">
+                <Plus className="w-3.5 h-3.5" />
+                {t("addBirthPlace")}
+              </span>
+            )}
+          </button>
+
           {/* Bio: tappable or add button */}
           {profile.bio ? (
             <button
@@ -203,13 +241,13 @@ const Profile = () => {
           )}
 
           {/* Freediving since */}
-          {profile.freediving_since ? (
+          {yearsFreediving(profile.freediving_since) !== null ? (
             <button
               onClick={() => setEditField("freediving_since")}
               className="flex items-center justify-center gap-1 mt-2 group mx-auto"
             >
               <span className="text-sm text-[hsl(var(--card-muted))]">
-                🌊 {Math.max(0, new Date().getFullYear() - profile.freediving_since)} {t("yearsFreediving")} ({language === "it" ? "dal" : "since"} {profile.freediving_since})
+                🌊 {yearsFreediving(profile.freediving_since)} {t("yearsFreediving")} ({language === "it" ? "dal" : "since"} {profile.freediving_since})
               </span>
               <Pencil className="w-3 h-3 text-[hsl(var(--card-muted))] opacity-0 group-hover:opacity-100 transition-opacity" />
             </button>
@@ -284,32 +322,8 @@ const Profile = () => {
           />
         </div>
 
-        {/* My Reviews */}
-        <div className="mb-6">
-          <div className="flex items-center justify-between mb-3">
-            <h3 className="text-sm font-medium text-muted-foreground flex items-center gap-2">
-              <Star className="w-4 h-4" />
-              {t("reviews")}
-            </h3>
-            {stats.count > 0 && (
-              <ReviewSummary average={stats.average} count={stats.count} />
-            )}
-          </div>
-          {reviews.length === 0 ? (
-            <p className="text-sm text-muted-foreground">{t("noReviews")}</p>
-          ) : (
-            <div className="space-y-2">
-              {reviews.map((review) => (
-                <ReviewCard
-                  key={review.id}
-                  rating={review.rating}
-                  comment={review.comment}
-                  createdAt={review.created_at}
-                />
-              ))}
-            </div>
-          )}
-        </div>
+        {/* Schools / clubs / groups I belong to */}
+        <MyGroupsSection />
 
         {/* Settings */}
         <div className="card-session !rounded-2xl !p-0 overflow-hidden">
@@ -419,6 +433,23 @@ const Profile = () => {
             />
           </div>
 
+          {/* Group activity email notifications toggle (push follows push_notify_social) */}
+          <div className="w-full p-4 flex items-center gap-3 border-b border-[hsl(var(--card-border))]">
+            <CalendarPlus className="w-5 h-5 text-[hsl(var(--card-muted))]" />
+            <div className="flex-1 min-w-0">
+              <span className="text-card-foreground">{t("profileGroupActivityEmailLabel")}</span>
+              <p className="text-xs text-[hsl(var(--card-muted))] mt-0.5">
+                {t("profileGroupActivityEmailHelp")}
+              </p>
+            </div>
+            <Switch
+              checked={profile.email_notify_group_activity !== false}
+              onCheckedChange={async (checked) => {
+                await updateProfile({ email_notify_group_activity: checked });
+              }}
+            />
+          </div>
+
 
           <button
             onClick={toggleLanguage}
@@ -433,13 +464,26 @@ const Profile = () => {
 
           <button
             onClick={handleLogout}
-            className="w-full p-4 flex items-center gap-3 hover:bg-destructive/10 transition-colors text-destructive"
+            className="w-full p-4 flex items-center gap-3 hover:bg-destructive/10 transition-colors text-destructive border-b border-[hsl(var(--card-border))]"
           >
             <LogOut className="w-5 h-5" />
             <span>{t("logout")}</span>
           </button>
+
+          {/* Required by Apple 5.1.1(v) and Google Play: an account created in
+              the app must be deletable from inside the app, and the option has
+              to be easy to find. */}
+          <button
+            onClick={() => setDeleteAccountOpen(true)}
+            className="w-full p-4 flex items-center gap-3 hover:bg-destructive/10 transition-colors text-destructive"
+          >
+            <Trash2 className="w-5 h-5" />
+            <span>{t("deleteAccount")}</span>
+          </button>
         </div>
       </div>
+
+      <DeleteAccountDialog open={deleteAccountOpen} onOpenChange={setDeleteAccountOpen} />
 
       {/* Inline Edit Dialog */}
       <ProfileEditDialog
@@ -450,10 +494,12 @@ const Profile = () => {
           editField === "name" ? profile.name :
           editField === "bio" ? (profile.bio || "") :
           editField === "location" ? (profile.location || "") :
+          editField === "birth_place" ? (profile.birth_place || "") :
           editField === "insurance_provider" ? (profile.insurance_provider || "") :
           editField === "freediving_since" ? (profile.freediving_since?.toString() || "") :
           editField === "instructor_brevetto_label" ? ((profile as any).instructor_brevetto_label || "") : ""
         }
+        currentLastName={profile.last_name ?? ""}
         onSave={handleFieldSave}
       />
 

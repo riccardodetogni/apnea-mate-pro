@@ -1,5 +1,4 @@
-import { useState, useEffect, useRef } from "react";
-import L from "leaflet";
+import { useState } from "react";
 import { MapPin, Search, X, Loader2, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,19 +15,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { t, getEnvironmentTypes } from "@/lib/i18n";
 import { CoverImageUpload } from "@/components/ui/CoverImageUpload";
-import "leaflet/dist/leaflet.css";
-
-import markerIcon2x from "leaflet/dist/images/marker-icon-2x.png";
-import markerIcon from "leaflet/dist/images/marker-icon.png";
-import markerShadow from "leaflet/dist/images/marker-shadow.png";
-
-// @ts-ignore
-delete L.Icon.Default.prototype._getIconUrl;
-L.Icon.Default.mergeOptions({
-  iconUrl: markerIcon,
-  iconRetinaUrl: markerIcon2x,
-  shadowUrl: markerShadow,
-});
+import { LocationPicker } from "@/components/spots/LocationPicker";
 
 interface SpotCreatorProps {
   onSpotCreated: (spotId: string) => void;
@@ -50,9 +37,6 @@ interface SpotCreatorProps {
 const SpotCreator = ({ onSpotCreated, onCancel, mode = "create", spotId, initialValues, hideHeader }: SpotCreatorProps) => {
   const { toast } = useToast();
   const { user } = useAuth();
-  const mapRef = useRef<L.Map | null>(null);
-  const containerRef = useRef<HTMLDivElement>(null);
-  const markerRef = useRef<L.Marker | null>(null);
 
   const [form, setForm] = useState({
     name: initialValues?.name ?? "",
@@ -75,66 +59,6 @@ const SpotCreator = ({ onSpotCreated, onCancel, mode = "create", spotId, initial
   const [searching, setSearching] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  // Initialize map
-  useEffect(() => {
-    if (!containerRef.current || mapRef.current) return;
-
-    const initialCenter: L.LatLngExpression =
-      coordinates ? [coordinates.lat, coordinates.lng] : [44.4056, 8.9463];
-    const initialZoom = coordinates ? 14 : 8;
-    mapRef.current = L.map(containerRef.current).setView(initialCenter, initialZoom);
-
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      attribution:
-        '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-    }).addTo(mapRef.current);
-
-    mapRef.current.on("click", (e: L.LeafletMouseEvent) => {
-      const { lat, lng } = e.latlng;
-      setCoordinates({ lat, lng });
-      reverseGeocode(lat, lng);
-    });
-
-    return () => {
-      if (mapRef.current) {
-        mapRef.current.remove();
-        mapRef.current = null;
-      }
-    };
-  }, []);
-
-  // Update marker when coordinates change
-  useEffect(() => {
-    if (!mapRef.current) return;
-
-    if (markerRef.current) {
-      markerRef.current.remove();
-    }
-
-    if (coordinates) {
-      markerRef.current = L.marker([coordinates.lat, coordinates.lng]).addTo(
-        mapRef.current
-      );
-      mapRef.current.setView([coordinates.lat, coordinates.lng], 14);
-    }
-  }, [coordinates]);
-
-  const reverseGeocode = async (lat: number, lng: number) => {
-    try {
-      const response = await fetch(
-        `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}`
-      );
-      const data = await response.json();
-      if (data.display_name) {
-        const parts = data.display_name.split(", ");
-        const shortLocation = parts.slice(0, 3).join(", ");
-        setForm((prev) => ({ ...prev, location: shortLocation }));
-      }
-    } catch (error) {
-      console.error("Reverse geocoding failed:", error);
-    }
-  };
-
   const handleAddressSearch = async () => {
     if (!searchQuery.trim()) return;
 
@@ -156,10 +80,6 @@ const SpotCreator = ({ onSpotCreated, onCancel, mode = "create", spotId, initial
         const parts = display_name.split(", ");
         const shortLocation = parts.slice(0, 3).join(", ");
         setForm((prev) => ({ ...prev, location: shortLocation }));
-
-        if (mapRef.current) {
-          mapRef.current.setView([latNum, lngNum], 14);
-        }
       } else {
         toast({
           title: t("noResult"),
@@ -263,7 +183,7 @@ const SpotCreator = ({ onSpotCreated, onCancel, mode = "create", spotId, initial
       {!hideHeader && (
         <div className="flex items-center justify-between">
           <span className="text-sm font-medium">{mode === "edit" ? t("editSpot") : t("newSpot")}</span>
-          <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
+          <Button aria-label={t("cancel")} type="button" variant="ghost" size="sm" onClick={onCancel}>
             <X className="w-4 h-4" />
           </Button>
         </div>
@@ -351,12 +271,19 @@ const SpotCreator = ({ onSpotCreated, onCancel, mode = "create", spotId, initial
         </div>
       </div>
 
-      {/* Map */}
+      {/* Map: tap or drag the pin; reverse-geocodes into the location field */}
       <div className="space-y-2">
         <Label>{t("orClickOnMap")}</Label>
-        <div
-          ref={containerRef}
-          className="h-[200px] rounded-lg overflow-hidden border"
+        <LocationPicker
+          latitude={coordinates?.lat ?? null}
+          longitude={coordinates?.lng ?? null}
+          reverseGeocode
+          showCoordinates={false}
+          className="h-[220px] rounded-lg overflow-hidden border"
+          onChange={(lat, lng, label) => {
+            setCoordinates({ lat, lng });
+            if (label) setForm((prev) => ({ ...prev, location: label }));
+          }}
         />
       </div>
 

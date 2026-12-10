@@ -22,21 +22,24 @@ export const formatStaticTime = (seconds: number | null): string => {
 };
 
 // Parse "m:ss" or "m" to seconds
+/** "3:30" or "3" (minutes) → seconds. Null for empty or anything else, so callers can tell junk from a value. */
 export const parseStaticTime = (input: string): number | null => {
-  if (!input.trim()) return null;
-  const parts = input.split(":");
-  if (parts.length === 2) {
-    const m = parseInt(parts[0], 10);
-    const s = parseInt(parts[1], 10);
-    if (isNaN(m) || isNaN(s)) return null;
-    return m * 60 + s;
-  }
-  if (parts.length === 1) {
-    const m = parseInt(parts[0], 10);
-    if (isNaN(m)) return null;
-    return m * 60;
-  }
-  return null;
+  const m = input.trim().match(/^(\d{1,2})(?::([0-5]\d))?$/);
+  if (!m) return null;
+  return parseInt(m[1], 10) * 60 + (m[2] ? parseInt(m[2], 10) : 0);
+};
+
+/** Empty is valid (it clears the record); anything else must parse. */
+export const isValidPbInput = (input: string, unit: "time" | "m" | string): boolean => {
+  const v = input.trim();
+  if (!v) return true;
+  if (unit === "time") return parseStaticTime(v) !== null;
+  return /^\d+([.,]\d+)?$/.test(v);
+};
+
+export const parsePbNumber = (input: string): number | null => {
+  const v = input.trim().replace(",", ".");
+  return v ? parseFloat(v) : null;
 };
 
 export const hasAnyPB = (pbs: PersonalBests | null): boolean => {

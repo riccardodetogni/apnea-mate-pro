@@ -1,6 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { t } from "@/lib/i18n";
-import { CheckCircle, Award, Clock, Building2 } from "lucide-react";
+import { CheckCircle, Award, Clock, Building2, Loader2 } from "lucide-react";
+import { memberCount as formatMemberCount } from "@/lib/memberCount";
 
 interface GroupCardProps {
   id?: string;
@@ -16,6 +17,8 @@ interface GroupCardProps {
   isInstructorLed?: boolean;
   groupType?: string;
   avatarUrl?: string | null;
+  /** A join request for this card is in flight. */
+  joining?: boolean;
   onJoin?: () => void;
   onViewProfile?: () => void;
 }
@@ -33,6 +36,7 @@ export const GroupCard = ({
   isInstructorLed = false,
   groupType = 'community',
   avatarUrl,
+  joining = false,
   onJoin,
   onViewProfile,
 }: GroupCardProps) => {
@@ -43,7 +47,7 @@ export const GroupCard = ({
         return (
           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-white/10 text-white/85 border border-white/10">
             <Building2 className="w-3 h-3" />
-            Scuola partner
+            {t("schoolPartner")}
           </span>
         );
       }
@@ -94,7 +98,7 @@ export const GroupCard = ({
               <CheckCircle className="w-4 h-4 text-success flex-shrink-0" />
             )}
           </div>
-          <p className="text-[13px] text-white/55">{memberCount} {t("members")} · {activityType}</p>
+          <p className="text-[13px] text-white/55">{formatMemberCount(memberCount)} · {activityType}</p>
         </div>
       </div>
 
@@ -126,7 +130,8 @@ export const GroupCard = ({
             {t("waitingBadge")}
           </Button>
         ) : onJoin ? (
-          <Button variant="pill" size="sm" onClick={onJoin}>
+          <Button variant="pill" size="sm" onClick={onJoin} disabled={joining} className="gap-1.5">
+            {joining && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
             {t("joinGroup")}
           </Button>
         ) : null}

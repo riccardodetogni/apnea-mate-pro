@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
+import { uniqueChannel } from "@/lib/realtime";
 
 export interface SessionParticipant {
   id: string;
@@ -171,7 +172,7 @@ export const useSessionDetails = (sessionId: string | undefined) => {
 
     if (sessionId) {
       channelRef.current = supabase
-        .channel(`session-${sessionId}`)
+        .channel(uniqueChannel(`session-${sessionId}`))
         .on(
           "postgres_changes",
           {

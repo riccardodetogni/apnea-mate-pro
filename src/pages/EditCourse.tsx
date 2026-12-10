@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { Button } from "@/components/ui/button";
@@ -7,10 +7,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { LocationAutocomplete } from "@/components/ui/LocationAutocomplete";
+import { LocationPickerField } from "@/components/spots/LocationPicker";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { t, getCourseTypes } from "@/lib/i18n";
+import { refreshData } from "@/lib/refreshData";
 import { ChevronLeft, Loader2, Trash2 } from "lucide-react";
 import { useProfile } from "@/hooks/useProfile";
 import { CoverImageUpload } from "@/components/ui/CoverImageUpload";
@@ -25,6 +27,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+import { notifyActivityRescheduled } from "@/lib/activityRescheduled";
 
 const EditCourse = () => {
   const { id } = useParams<{ id: string }>();
@@ -33,6 +36,8 @@ const EditCourse = () => {
   const { toast } = useToast();
   const [loading, setLoading] = useState(false);
   const [fetching, setFetching] = useState(true);
+  // As loaded, to tell whether an edit moved the activity.
+  const original = useRef<{ start_date: string; end_date: string; location: string } | null>(null);
   const [deleting, setDeleting] = useState(false);
   const { isInstructor } = useProfile();
 
@@ -66,10 +71,15 @@ const EditCourse = () => {
         return;
       }
       if (c.creator_id !== user.id) {
-        toast({ title: t("error"), variant: "destructive" });
+        toast({ title: t("error"), description: t("noPermissionEdit"), variant: "destructive" });
         navigate(`/courses/${id}`);
         return;
       }
+      original.current = {
+        start_date: c.start_date || "",
+        end_date: c.end_date || "",
+        location: c.location || "",
+      };
       setForm({
         title: c.title || "",
         description: c.description || "",
@@ -96,6 +106,11 @@ const EditCourse = () => {
       toast({ title: t("fillRequiredFields"), variant: "destructive" });
       return;
     }
+    // ISO dates compare as strings. A course saved "10 Dec – 5 Dec" went through.
+    if (form.end_date < form.start_date) {
+      toast({ title: t("endDateBeforeStart"), variant: "destructive" });
+      return;
+    }
     setLoading(true);
     try {
       const { error } = await supabase.from("courses").update({
@@ -116,7 +131,22 @@ const EditCourse = () => {
         cover_image_url: coverUrl,
       }).eq("id", id);
       if (error) throw error;
-      toast({ title: t("saveChanges") });
+      const was = original.current;
+      if (
+        was &&
+        (was.start_date !== form.start_date ||
+          was.end_date !== form.end_date ||
+          was.location !== (form.location || ""))
+      ) {
+        void notifyActivityRescheduled("course", id, {
+          startDate: was.start_date,
+          endDate: was.end_date,
+          location: was.location || null,
+        });
+      }
+
+      toast({ title: t("changesSaved") });
+      void refreshData("courses");
       navigate(`/courses/${id}`);
     } catch (err: any) {
       toast({ title: t("error"), description: err.message, variant: "destructive" });
@@ -133,6 +163,7 @@ const EditCourse = () => {
       const { error } = await supabase.from("courses").delete().eq("id", id);
       if (error) throw error;
       toast({ title: t("courseDeleted") });
+      void refreshData("courses");
       navigate("/community");
     } catch (err: any) {
       toast({ title: t("error"), description: err.message, variant: "destructive" });
@@ -148,7 +179,7 @@ const EditCourse = () => {
     <AppLayout>
       <header className="mb-6 pt-4">
         <div className="flex items-center gap-3 mb-4">
-          <button onClick={() => navigate(-1)} className="w-10 h-10 rounded-full bg-white/90 backdrop-blur-sm border border-border flex items-center justify-center">
+          <button aria-label={t("back")} onClick={() => navigate(-1)} className="w-10 h-10 rounded-full bg-white/90 backdrop-blur-sm border border-border flex items-center justify-center">
             <ChevronLeft className="w-5 h-5 text-foreground" />
           </button>
           <h1 className="text-2xl font-bold text-foreground">{t("edit")}</h1>
@@ -197,7 +228,7 @@ const EditCourse = () => {
           </div>
           <div className="space-y-2">
             <Label>{t("endDate")}</Label>
-            <Input type="date" value={form.end_date} onChange={e => setForm(f => ({ ...f, end_date: e.target.value }))} />
+            <Input type="date" value={form.end_date} min={form.start_date || undefined} onChange={e => setForm(f => ({ ...f, end_date: e.target.value }))} />
           </div>
         </div>
 
@@ -210,6 +241,12 @@ const EditCourse = () => {
           />
         </div>
 
+        <LocationPickerField
+          latitude={form.latitude}
+          longitude={form.longitude}
+          onChange={(lat, lng) => setForm(f => ({ ...f, latitude: lat, longitude: lng }))}
+        />
+
         <div className="space-y-2">
           <Label>{t("maxParticipants")} ({t("unlimitedParticipants")})</Label>
           <Input type="number" min={0} value={form.max_participants} onChange={e => setForm(f => ({ ...f, max_participants: parseInt(e.target.value) || 0 }))} />
@@ -217,7 +254,7 @@ const EditCourse = () => {
 
         {isInstructor && (
           <div className="flex items-center justify-between">
-            <Label>{t("paidSession")}</Label>
+            <Label>{t("paidActivity")}</Label>
             <Switch checked={form.is_paid} onCheckedChange={v => setForm(f => ({ ...f, is_paid: v }))} />
           </div>
         )}

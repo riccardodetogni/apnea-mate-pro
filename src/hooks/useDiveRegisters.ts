@@ -52,6 +52,8 @@ export interface RegisterParticipant {
   assigned_responsible_id: string | null;
   dive_log_id: string | null;
   attendance_status: AttendanceStatus;
+  /** Depth reached by this participant; falls back to the register's max depth. */
+  reached_depth_m: number | null;
   display_name: string;
   born_line: string;
   is_guest: boolean;
@@ -254,6 +256,19 @@ export const useRegisterMutations = (registerId?: string) => {
     onSuccess: invalidate,
   });
 
+  // Testbook REG-04: each participant gets their own depth. A DB trigger copies
+  // it to their logbook entry until it is signed.
+  const setParticipantDepth = useMutation({
+    mutationFn: async (args: { participantId: string; depth: number | null }) => {
+      const { error } = await supabase
+        .from("dive_register_participants")
+        .update({ reached_depth_m: args.depth })
+        .eq("id", args.participantId);
+      if (error) throw error;
+    },
+    onSuccess: invalidate,
+  });
+
   const setAttendance = useMutation({
     mutationFn: async (args: { participantId: string; status: AttendanceStatus }) => {
       const { error } = await supabase
@@ -392,6 +407,7 @@ export const useRegisterMutations = (registerId?: string) => {
     removeParticipant,
     assignParticipant,
     setAttendance,
+    setParticipantDepth,
     updateOutingFields,
     addGuest,
     addMember,

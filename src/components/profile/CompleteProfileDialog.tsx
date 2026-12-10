@@ -11,6 +11,8 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
+import { localISODate } from "@/lib/format";
+import { t } from "@/lib/i18n";
 
 interface CompleteProfileDialogProps {
   open: boolean;
@@ -51,24 +53,24 @@ export const CompleteProfileDialog = ({
   const handleSave = async () => {
     const trimmed = lastName.trim();
     if (!trimmed) {
-      toast({ title: "Errore", description: "Inserisci il tuo cognome", variant: "destructive" });
+      toast({ title: t("error"), description: t("lastNameRequired"), variant: "destructive" });
       return;
     }
     if (trimmed.length > 60) {
-      toast({ title: "Errore", description: "Il cognome deve essere massimo 60 caratteri", variant: "destructive" });
+      toast({ title: t("error"), description: t("lastNameTooLong"), variant: "destructive" });
       return;
     }
     if (!birthDate) {
-      toast({ title: "Errore", description: "Inserisci la tua data di nascita", variant: "destructive" });
+      toast({ title: t("error"), description: t("birthDateRequired"), variant: "destructive" });
       return;
     }
     const dob = new Date(birthDate);
     if (isNaN(dob.getTime()) || dob >= new Date()) {
-      toast({ title: "Errore", description: "Inserisci una data di nascita valida", variant: "destructive" });
+      toast({ title: t("error"), description: t("birthDateInvalid"), variant: "destructive" });
       return;
     }
     if (calculateAge(birthDate) < 18) {
-      toast({ title: "Errore", description: "Devi avere almeno 18 anni", variant: "destructive" });
+      toast({ title: t("error"), description: t("mustBe18"), variant: "destructive" });
       return;
     }
 
@@ -112,7 +114,7 @@ export const CompleteProfileDialog = ({
               type="date"
               value={birthDate}
               onChange={(e) => setBirthDate(e.target.value)}
-              max={new Date().toISOString().split("T")[0]}
+              max={localISODate()}
             />
             <p className="text-xs text-muted-foreground">Devi avere almeno 18 anni.</p>
           </div>

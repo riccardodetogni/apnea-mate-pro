@@ -1,3 +1,5 @@
+import { sendAppEmail } from "../_shared/send-app-email.ts";
+import { normalizeLang, someFreediver } from "../_shared/email-lang.ts";
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 
@@ -37,12 +39,14 @@ const handler = async (req: Request): Promise<Response> => {
       return new Response(JSON.stringify({ error: "Missing recipient" }), { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } });
     }
 
-    const { data: recipient } = await supabase.from("profiles").select("email, name").eq("user_id", recipientUserId).single();
+    const { data: recipient } = await supabase.from("profiles").select("email, name, preferred_language").eq("user_id", recipientUserId).single();
     if (!recipient?.email) {
       return new Response(JSON.stringify({ error: "Recipient email not found" }), { status: 404, headers: { "Content-Type": "application/json", ...corsHeaders } });
     }
 
+    const lang = normalizeLang(recipient.preferred_language);
     const templateData: Record<string, any> = {
+      lang,
       recipientName: recipient.name,
       groupName: group.name,
       groupId,
@@ -54,7 +58,7 @@ const handler = async (req: Request): Promise<Response> => {
       templateName = "group-request-received";
       if (requesterId) {
         const { data: req } = await supabase.from("profiles").select("name").eq("user_id", requesterId).single();
-        templateData.requesterName = req?.name || "Un freediver";
+        templateData.requesterName = req?.name || someFreediver(lang);
       }
     } else if (type === "request_approved") {
       templateName = "group-request-approved";
@@ -64,16 +68,12 @@ const handler = async (req: Request): Promise<Response> => {
       return new Response(JSON.stringify({ error: "Invalid notification type" }), { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } });
     }
 
-    const { data, error } = await supabase.functions.invoke("send-transactional-email", {
-      body: {
+    const data = await sendAppEmail(supabase, {
         templateName,
         recipientEmail: recipient.email,
         idempotencyKey: `group-${type}-${groupId}-${recipientUserId}`,
         templateData,
-      },
-    });
-
-    if (error) throw error;
+      });
     return new Response(JSON.stringify({ success: true, ...data }), { status: 200, headers: { "Content-Type": "application/json", ...corsHeaders } });
   } catch (error: any) {
     console.error("send-group-notification error:", error);

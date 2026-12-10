@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
+import { getCurrentPosition, LocationError } from "@/lib/platform";
 
 export interface UserLocation {
   latitude: number;
@@ -51,23 +52,18 @@ export const useUserLocation = () => {
   }, []);
 
   const requestLocation = useCallback(() => {
-    if (!navigator.geolocation) {
-      setState(prev => ({
-        ...prev,
-        loading: false,
-        error: "Geolocation not supported",
-      }));
-      return;
-    }
-
     setState(prev => ({ ...prev, loading: true, error: null }));
 
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
+    getCurrentPosition({
+      enableHighAccuracy: false,
+      timeout: 10000,
+      maximumAge: 300000, // 5 minutes
+    })
+      .then((position) => {
         const location: UserLocation = {
-          latitude: position.coords.latitude,
-          longitude: position.coords.longitude,
-          accuracy: position.coords.accuracy,
+          latitude: position.latitude,
+          longitude: position.longitude,
+          accuracy: position.accuracy,
         };
         cacheLocation(location);
         setState({
@@ -76,22 +72,17 @@ export const useUserLocation = () => {
           error: null,
           permissionDenied: false,
         });
-      },
-      (error) => {
-        const permissionDenied = error.code === error.PERMISSION_DENIED;
+      })
+      .catch((error: unknown) => {
+        const permissionDenied =
+          error instanceof LocationError ? error.permissionDenied : false;
         setState({
           location: null,
           loading: false,
-          error: error.message,
+          error: error instanceof Error ? error.message : "Location unavailable",
           permissionDenied,
         });
-      },
-      {
-        enableHighAccuracy: false,
-        timeout: 10000,
-        maximumAge: 300000, // 5 minutes
-      }
-    );
+      });
   }, [cacheLocation]);
 
   useEffect(() => {
@@ -105,20 +96,19 @@ export const useUserLocation = () => {
         permissionDenied: false,
       });
       // Still request fresh location in background
-      navigator.geolocation?.getCurrentPosition(
-        (position) => {
+      getCurrentPosition()
+        .then((position) => {
           const location: UserLocation = {
-            latitude: position.coords.latitude,
-            longitude: position.coords.longitude,
-            accuracy: position.coords.accuracy,
+            latitude: position.latitude,
+            longitude: position.longitude,
+            accuracy: position.accuracy,
           };
           cacheLocation(location);
           setState(prev => ({ ...prev, location }));
-        },
-        () => {
+        })
+        .catch(() => {
           // Ignore errors when refreshing cached location
-        }
-      );
+        });
     } else {
       requestLocation();
     }
@@ -129,6 +119,65 @@ export const useUserLocation = () => {
     requestLocation,
     hasLocation: !!state.location,
   };
+};
+
+/**
+ * The user's position, looked up only once `enabled` turns true (e.g. when a
+ * "nearby" filter is picked), so opening a page never triggers the location
+ * prompt by itself. Shares the 30-minute cache with useUserLocation.
+ */
+export const useLocationWhen = (enabled: boolean) => {
+  const [location, setLocation] = useState<UserLocation | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    if (!enabled || location) return;
+    try {
+      const cached = localStorage.getItem(LOCATION_STORAGE_KEY);
+      if (cached) {
+        const { location: loc, timestamp } = JSON.parse(cached);
+        if (Date.now() - timestamp < LOCATION_EXPIRY_MS) {
+          setLocation(loc as UserLocation);
+          return;
+        }
+      }
+    } catch {
+      // Invalid cache, ask the device
+    }
+    let cancelled = false;
+    setLoading(true);
+    setFailed(false);
+    getCurrentPosition({ enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 })
+      .then((position) => {
+        if (cancelled) return;
+        const loc: UserLocation = {
+          latitude: position.latitude,
+          longitude: position.longitude,
+          accuracy: position.accuracy,
+        };
+        try {
+          localStorage.setItem(LOCATION_STORAGE_KEY, JSON.stringify({ location: loc, timestamp: Date.now() }));
+        } catch {
+          // Storage not available
+        }
+        setLocation(loc);
+      })
+      .catch(() => {
+        if (!cancelled) setFailed(true);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [enabled, location, attempt]);
+
+  const retry = useCallback(() => setAttempt((a) => a + 1), []);
+
+  return { location, loading, failed, retry };
 };
 
 // Calculate distance between two points in km using Haversine formula

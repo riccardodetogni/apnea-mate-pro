@@ -12,7 +12,7 @@ import { useSpots } from "@/hooks/useSpots";
 import { useProfile } from "@/hooks/useProfile";
 import SpotSelector from "@/components/spots/SpotSelector";
 import { ConformityNote } from "@/components/logbook/ConformityNote";
-import { fullName } from "@/lib/format";
+import { fullName, localISODate } from "@/lib/format";
 import { toast } from "sonner";
 import { t } from "@/lib/i18n";
 
@@ -32,7 +32,7 @@ const CreateDiveLog = () => {
 
   const [discipline, setDiscipline] = useState<string>("discAssettoCostante");
   const [spotId, setSpotId] = useState<string>("");
-  const [diveDate, setDiveDate] = useState<string>(new Date().toISOString().slice(0, 10));
+  const [diveDate, setDiveDate] = useState<string>(localISODate());
   const [startTime, setStartTime] = useState<string>("");
   const [endTime, setEndTime] = useState<string>("");
   const [plannedDepth, setPlannedDepth] = useState<string>("");
@@ -47,6 +47,10 @@ const CreateDiveLog = () => {
     e.preventDefault();
     if (!discipline || !diveDate) {
       toast.error(t("cdlErrorFillFields"));
+      return;
+    }
+    if (startTime && endTime && endTime <= startTime) {
+      toast.error(t("endTimeBeforeStart"));
       return;
     }
     try {
@@ -73,7 +77,7 @@ const CreateDiveLog = () => {
   return (
     <AppLayout>
       <header className="flex items-center gap-3 mb-4">
-        <button
+        <button aria-label={t("back")}
           onClick={() => navigate(-1)}
           className="w-9 h-9 rounded-full bg-white/80 border border-border flex items-center justify-center"
         >

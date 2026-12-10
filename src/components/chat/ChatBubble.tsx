@@ -1,4 +1,5 @@
 import { ChatMessage } from "@/hooks/useChat";
+import { writeText } from "@/lib/platform";
 import { format } from "date-fns";
 import React, { useState, useRef, useEffect } from "react";
 import { MoreVertical, Pencil, Trash2, Copy, Check, X } from "lucide-react";
@@ -105,12 +106,8 @@ export const ChatBubble = ({ message, showSender = true, onEdit, onDelete }: Pro
   };
 
   const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(message.content);
-      toast.success("Copiato");
-    } catch {
-      toast.error("Impossibile copiare");
-    }
+    if (await writeText(message.content)) toast.success("Copiato");
+    else toast.error("Impossibile copiare");
   };
 
   // ----- Render helpers -----

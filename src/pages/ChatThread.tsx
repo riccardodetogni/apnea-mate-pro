@@ -6,6 +6,7 @@ import { ChatInput } from "@/components/chat/ChatInput";
 import { ArrowLeft, Loader2 } from "lucide-react";
 import { useConversations } from "@/hooks/useConversations";
 import { useViewportHeight } from "@/hooks/useViewportHeight";
+import { t } from "@/lib/i18n";
 
 const ChatThread = () => {
   const { id } = useParams<{ id: string }>();
@@ -45,8 +46,8 @@ const ChatThread = () => {
       style={viewportHeight ? { height: `${viewportHeight}px` } : undefined}
     >
       {/* Header */}
-      <header className="sticky top-0 bg-background/80 backdrop-blur-sm border-b px-3 py-3 flex items-center gap-3 z-10 safe-area-top">
-        <button
+      <header className="sticky top-0 bg-background/80 backdrop-blur-sm border-b px-3 pb-3 flex items-center gap-3 z-10 safe-area-top">
+        <button aria-label={t("back")}
           onClick={() => {
             if (window.history.length > 1) {
               navigate(-1);

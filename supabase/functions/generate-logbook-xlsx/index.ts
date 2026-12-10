@@ -96,7 +96,7 @@ async function isMultiDayEventRegister(admin: Admin, reg: any) {
 
 function buildBlankRegister() {
   const aoa: (string | number)[][] = [
-    ['Registro delle immersioni ai sensi della legge 70/2006'],
+    ['Registro delle immersioni ai sensi della legge 70/2026'],
     [],
     ['Titolo uscita', '', '', 'Data', ''],
     ['Località', '', '', 'Ora inizio', ''],
@@ -122,7 +122,7 @@ async function buildRegister(admin: Admin, registerId: string) {
     .join(' — ')
 
   const aoa: (string | number)[][] = [
-    ['Registro delle immersioni ai sensi della legge 70/2006'],
+    ['Registro delle immersioni ai sensi della legge 70/2026'],
     [],
     ['Titolo uscita', reg.title ?? dash, '', 'Data', fmtDate(reg.register_date)],
     ['Località', reg.spot_label ?? dash, '', 'Ora inizio', hhmm(reg.start_time)],
@@ -203,7 +203,7 @@ async function buildLibrettiForRegister(admin: Admin, registerId: string, groupI
       : dash
 
     const aoa: (string | number)[][] = [
-      ['Libretto delle immersioni ai sensi della legge 70/2006'],
+      ['Libretto delle immersioni ai sensi della legge 70/2026'],
       [],
       ['Cognome e nome', name],
       ['Brevetto posseduto', p.brevetto_label ?? dash],
@@ -259,7 +259,7 @@ async function buildPersonalLibretto(admin: Admin, userId: string) {
     ?? dash
 
   const aoa: (string | number)[][] = [
-    ['Libretto delle immersioni ai sensi della legge 70/2006'],
+    ['Libretto delle immersioni ai sensi della legge 70/2026'],
     [],
     ['Cognome e nome', fullNameOf(prof)],
     ['Brevetto posseduto', brevetto],

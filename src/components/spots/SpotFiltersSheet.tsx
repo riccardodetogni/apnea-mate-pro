@@ -1,6 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { format, startOfDay, endOfDay, addDays, endOfWeek, startOfWeek } from "date-fns";
-import { it } from "date-fns/locale";
 import { CalendarIcon } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { getSessionTypes, getLevels } from "@/lib/i18n";
@@ -19,6 +18,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
+import { dateFnsLocale } from "@/lib/dateLocale";
 
 export interface SpotFilters {
   activities: string[];
@@ -34,6 +34,8 @@ interface SpotFiltersSheetProps {
   onFiltersChange: (filters: SpotFilters) => void;
   onReset: () => void;
   onApply: () => void;
+  /** Pins left on the map with the current filters, shown on the apply button. */
+  resultCount?: number;
 }
 
 type DateQuick = "all" | "today" | "tomorrow" | "thisWeek";
@@ -90,8 +92,14 @@ const SpotFiltersSheet = ({
   onFiltersChange,
   onReset,
   onApply,
+  resultCount,
 }: SpotFiltersSheetProps) => {
   const [dateQuick, setDateQuick] = useState<DateQuick>("all");
+
+  // Filters can be cleared from the map too ("Clear filters"): drop the stale quick-date chip.
+  useEffect(() => {
+    if (!filters.dateFrom && !filters.dateTo) setDateQuick("all");
+  }, [filters.dateFrom, filters.dateTo]);
 
   const sessionTypes = getSessionTypes();
   const levels = getLevels();
@@ -104,7 +112,6 @@ const SpotFiltersSheet = ({
     setDateQuick(q);
     const now = new Date();
     if (q === "all") {
-      updateFilter("dateFrom", undefined);
       onFiltersChange({ ...filters, dateFrom: undefined, dateTo: undefined });
     } else if (q === "today") {
       onFiltersChange({ ...filters, dateFrom: startOfDay(now).toISOString(), dateTo: endOfDay(now).toISOString() });
@@ -186,7 +193,7 @@ const SpotFiltersSheet = ({
                     )}
                   >
                     <CalendarIcon className="mr-2 h-4 w-4" />
-                    {dateFromDate ? format(dateFromDate, "dd MMM", { locale: it }) : t("dateFrom")}
+                    {dateFromDate ? format(dateFromDate, "dd MMM", { locale: dateFnsLocale() }) : t("dateFrom")}
                   </Button>
                 </PopoverTrigger>
                 <PopoverContent className="w-auto p-0 z-[9999]" align="start">
@@ -217,7 +224,7 @@ const SpotFiltersSheet = ({
                     )}
                   >
                     <CalendarIcon className="mr-2 h-4 w-4" />
-                    {dateToDate ? format(dateToDate, "dd MMM", { locale: it }) : t("dateTo")}
+                    {dateToDate ? format(dateToDate, "dd MMM", { locale: dateFnsLocale() }) : t("dateTo")}
                   </Button>
                 </PopoverTrigger>
                 <PopoverContent className="w-auto p-0 z-[9999]" align="start">
@@ -261,7 +268,11 @@ const SpotFiltersSheet = ({
               onOpenChange(false);
             }}
           >
-            {t("applyFilters")}
+            {resultCount === undefined
+              ? t("applyFilters")
+              : resultCount === 1
+                ? t("filtersApplyCountOne")
+                : t("filtersApplyCount").replace("{n}", String(resultCount))}
           </Button>
         </div>
       </SheetContent>

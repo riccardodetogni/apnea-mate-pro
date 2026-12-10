@@ -79,7 +79,7 @@ const Create = () => {
     <AppLayout>
       <header className="mb-6 pt-4">
         <div className="flex items-center gap-3 mb-4">
-          <button
+          <button aria-label={t("back")}
             onClick={() => navigate("/community")}
             className="w-10 h-10 rounded-full bg-white/90 backdrop-blur-sm border border-border flex items-center justify-center"
           >

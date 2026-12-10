@@ -6,8 +6,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { Loader2, Send } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
+import { t } from "@/lib/i18n";
 import {
-  contactOrganiserSuggestions,
+  getContactOrganiserSuggestions,
   sendContactOrganiserMessage,
   type OrganiserEntityType,
 } from "@/lib/contactOrganiser";
@@ -41,7 +42,7 @@ export const ContactOrganiserSheet = ({
     if (!open) setText("");
   }, [open]);
 
-  const suggestions = contactOrganiserSuggestions[entityType];
+  const suggestions = getContactOrganiserSuggestions(entityType);
 
   const handleSend = async () => {
     if (!user || !text.trim()) return;
@@ -58,8 +59,8 @@ export const ContactOrganiserSheet = ({
       navigate(`/messages/${conversationId}`);
     } catch (e: any) {
       toast({
-        title: "Errore",
-        description: e?.message || "Impossibile inviare il messaggio.",
+        title: t("error"),
+        description: e?.message || t("contactSendFailed"),
         variant: "destructive",
       });
     } finally {
@@ -80,14 +81,18 @@ export const ContactOrganiserSheet = ({
               </div>
             )}
             <div className="min-w-0">
-              <SheetTitle className="text-base">Contatta {organiserName}</SheetTitle>
-              <SheetDescription className="text-xs truncate">Riguardo a "{entityTitle}"</SheetDescription>
+              <SheetTitle className="text-base">
+                {t("contactOrganiserTitle").replace("{name}", organiserName)}
+              </SheetTitle>
+              <SheetDescription className="text-xs truncate">
+                {t("contactOrganiserAbout").replace("{title}", entityTitle)}
+              </SheetDescription>
             </div>
           </div>
         </SheetHeader>
 
         <div className="mt-4">
-          <p className="text-xs font-medium text-muted-foreground mb-2">Domande frequenti</p>
+          <p className="text-xs font-medium text-muted-foreground mb-2">{t("contactFaq")}</p>
           <div className="flex flex-wrap gap-2">
             {suggestions.map((q) => (
               <button
@@ -106,7 +111,7 @@ export const ContactOrganiserSheet = ({
           <Textarea
             value={text}
             onChange={(e) => setText(e.target.value)}
-            placeholder="Scrivi il tuo messaggio..."
+            placeholder={t("contactMessagePlaceholder")}
             rows={4}
             className="resize-none min-w-0"
           />
@@ -114,11 +119,11 @@ export const ContactOrganiserSheet = ({
 
         <div className="mt-4 flex gap-2">
           <Button variant="outline" className="flex-1" onClick={() => onOpenChange(false)} disabled={sending}>
-            Annulla
+            {t("cancel")}
           </Button>
           <Button className="flex-1 gap-2" onClick={handleSend} disabled={sending || !text.trim()}>
             {sending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-            Invia
+            {t("send")}
           </Button>
         </div>
       </SheetContent>

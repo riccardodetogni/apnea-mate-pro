@@ -22,3 +22,40 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Local npm registry pin (personal machine config, not repo content)
+.npmrc
+
+# --- Capacitor native ---
+# The native project scaffolding IS committed (it holds hand-authored
+# Info.plist / AndroidManifest / signing config that `cap add` cannot
+# regenerate). What is excluded below is build output and the copied web
+# payload, which would otherwise duplicate dist/ into git on every sync.
+
+# copied web build
+ios/App/App/public/
+android/app/src/main/assets/public/
+
+# iOS build output
+ios/App/Pods/
+ios/App/App.xcworkspace/xcuserdata/
+ios/App/App.xcodeproj/xcuserdata/
+ios/DerivedData/
+ios/App/build/
+
+# Android build output
+android/app/build/
+android/build/
+android/.gradle/
+android/local.properties
+android/captures/
+android/.idea/
+
+# Signing material — NEVER commit
+*.keystore
+*.jks
+*.p12
+*.mobileprovision
+*.cer
+*.p8
+android/key.properties

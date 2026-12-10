@@ -1,7 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
-import { TrainingMode, TrainingPreset, Co2TableConfig, QuadraticConfig, O2TableConfig } from "@/types/training";
+import { TrainingMode, TrainingPreset, QuadraticConfig, TableConfig } from "@/types/training";
 import { toast } from "sonner";
 import { t } from "@/lib/i18n";
 
@@ -32,7 +32,7 @@ export const useTrainingPresets = (mode: TrainingMode) => {
       customRows,
     }: {
       name: string;
-      config: Co2TableConfig | QuadraticConfig | O2TableConfig;
+      config: TableConfig | QuadraticConfig;
       customRows?: { breathe: number; hold: number }[] | null;
     }) => {
       if (!user) throw new Error("Not authenticated");
@@ -68,7 +68,7 @@ export const useTrainingPresets = (mode: TrainingMode) => {
   const updatePreset = useMutation({
     mutationFn: async ({ id, config, customRows }: {
       id: string;
-      config: Co2TableConfig | QuadraticConfig | O2TableConfig;
+      config: TableConfig | QuadraticConfig;
       customRows?: { breathe: number; hold: number }[] | null;
     }) => {
       const { error } = await supabase

@@ -15,6 +15,7 @@ import {
   UsersRound,
   BadgeCheck,
   MessageSquare,
+  X,
 } from "lucide-react";
 import {
   Dialog,
@@ -36,6 +37,7 @@ import { Switch } from "@/components/ui/switch";
 import { Input } from "@/components/ui/input";
 import { FeedbackList } from "@/components/admin/FeedbackList";
 import { useNewFeedbackCount } from "@/hooks/useFeedback";
+import { memberCount } from "@/lib/memberCount";
 
 const getRoleLabel = (role: AppRole): string => {
   switch (role) {
@@ -74,6 +76,7 @@ const Admin = () => {
     ensureGroupsLoaded,
     updateUserRole,
     toggleGroupVerification,
+    rejectGroupVerification,
   } = useAdmin();
 
   const [activeTab, setActiveTab] = useState<"users" | "groups" | "feedback">("users");
@@ -160,6 +163,22 @@ const Admin = () => {
     }
   };
 
+  const handleRejectVerification = async (group: AdminGroup) => {
+    setTogglingGroupId(group.id);
+    const { error } = await rejectGroupVerification(group.id);
+    setTogglingGroupId(null);
+
+    if (error) {
+      toast({
+        title: t("error"),
+        description: t("cannotUpdateVerification"),
+        variant: "destructive",
+      });
+    } else {
+      toast({ title: t("verificationRejected"), description: group.name });
+    }
+  };
+
   if (loading) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
@@ -175,8 +194,8 @@ const Admin = () => {
   return (
     <div className="min-h-screen bg-background">
       {/* Header */}
-      <header className="sticky top-0 bg-background/80 backdrop-blur-sm border-b px-4 py-3 flex items-center gap-3 z-10">
-        <button
+      <header className="sticky top-0 bg-background/80 backdrop-blur-sm border-b px-4 pb-3 flex items-center gap-3 z-10 safe-area-top">
+        <button aria-label={t("back")}
           onClick={() => navigate("/profile")}
           className="w-10 h-10 rounded-full bg-white/90 backdrop-blur-sm border border-border flex items-center justify-center"
         >
@@ -272,7 +291,7 @@ const Admin = () => {
                           <div className="flex items-center gap-3 mt-1 text-xs text-white/55">
                             <span>{getGroupTypeLabel(group.group_type)}</span>
                             <span>•</span>
-                            <span>{group.member_count} {t("members")}</span>
+                            <span>{memberCount(group.member_count)}</span>
                           </div>
                         </div>
                         <div className="flex items-center gap-2">
@@ -286,6 +305,20 @@ const Admin = () => {
                           />
                         </div>
                       </div>
+                      {isPendingVerification && (
+                        <div className="flex justify-end mt-3">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="gap-1.5"
+                            onClick={() => handleRejectVerification(group)}
+                            disabled={togglingGroupId === group.id}
+                          >
+                            <X className="w-4 h-4" />
+                            {t("rejectVerification")}
+                          </Button>
+                        </div>
+                      )}
                     </div>
                   );
                 })

@@ -1,14 +1,18 @@
+import { format } from "date-fns";
 import { MapPin, Calendar, Users, GraduationCap, Mail, BadgeCheck } from "lucide-react";
 import type { CourseWithDetails } from "@/hooks/useCourses";
 import { t } from "@/lib/i18n";
-import { formatDateRange } from "@/lib/format";
+import { dateFnsLocale } from "@/lib/dateLocale";
 
-const courseTypeLabels: Record<string, string> = {
-  beginner: "Base",
-  advanced: "Avanzato",
-  instructor: "Istruttore",
-  specialty: "Specialità",
-};
+const courseTypeKeys = {
+  beginner: "courseTypeBeginner",
+  advanced: "courseTypeAdvanced",
+  instructor: "courseTypeInstructor",
+  specialty: "courseTypeSpecialty",
+} as const;
+
+const courseTypeLabel = (type: string) =>
+  t(courseTypeKeys[type as keyof typeof courseTypeKeys] ?? "courseTypeBeginner");
 
 interface CourseCardProps {
   course: CourseWithDetails;
@@ -16,6 +20,11 @@ interface CourseCardProps {
 }
 
 export const CourseCard = ({ course, onClick }: CourseCardProps) => {
+  const formatDateRange = () => {
+    const start = new Date(course.start_date);
+    const end = new Date(course.end_date);
+    return `${format(start, "d", { locale: dateFnsLocale() })}–${format(end, "d MMM yyyy", { locale: dateFnsLocale() })}`;
+  };
 
   const hasCover = !!course.cover_image_url;
   const chipClass = hasCover ? "chip-solid" : "chip-session";
@@ -51,7 +60,7 @@ export const CourseCard = ({ course, onClick }: CourseCardProps) => {
       <div className="flex items-center gap-2 flex-wrap">
         <span className={typeChipClass}>
           <GraduationCap className="w-3 h-3" />
-          {courseTypeLabels[course.course_type] || course.course_type}
+          {courseTypeLabel(course.course_type)}
         </span>
         {course.location && (
           <span className={`${chipClass} flex items-center gap-1`}>
@@ -64,7 +73,7 @@ export const CourseCard = ({ course, onClick }: CourseCardProps) => {
       {/* Date range */}
       <div className={`flex items-center gap-1.5 text-xs ${softText}`}>
         <Calendar className="w-3 h-3" />
-        {formatDateRange(course.start_date, course.end_date)}
+        {formatDateRange()}
       </div>
 
       {/* Title */}
@@ -91,7 +100,7 @@ export const CourseCard = ({ course, onClick }: CourseCardProps) => {
         {course.contact_email && (
           <span className={`${chipClass} flex items-center gap-1`}>
             <Mail className="w-3 h-3" />
-            Contatto
+            {t("contactShort")}
           </span>
         )}
         {course.is_paid && (
@@ -132,7 +141,7 @@ export const CourseCard = ({ course, onClick }: CourseCardProps) => {
             </>
           )}
         </div>
-        <span className={hasCover ? "chip-solid text-[11px]" : "text-xs text-[hsl(var(--card-soft))] underline"}>Dettagli</span>
+        <span className={hasCover ? "chip-solid text-[11px]" : "text-xs text-[hsl(var(--card-soft))] underline"}>{t("details")}</span>
       </div>
     </button>
   );

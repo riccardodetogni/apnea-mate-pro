@@ -1,5 +1,12 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from "react";
-import { Language, getLanguage, setLanguage as setLangStorage } from "@/lib/i18n";
+import {
+  Language,
+  getLanguage,
+  initLanguageFromDevice,
+  onLanguageChange,
+  setLanguage as setLangStorage,
+} from "@/lib/i18n";
+import { saveLanguageChoice } from "@/lib/syncLanguage";
 
 interface LanguageContextType {
   language: Language;
@@ -12,12 +19,24 @@ export const LanguageProvider = ({ children }: { children: ReactNode }) => {
   const [language, setLanguageState] = useState<Language>(getLanguage());
 
   useEffect(() => {
-    setLanguageState(getLanguage());
+    // On native, seed from the OS language when the user hasn't chosen yet,
+    // then re-read. No-op on web and whenever a choice already exists.
+    let cancelled = false;
+    initLanguageFromDevice().finally(() => {
+      if (!cancelled) setLanguageState(getLanguage());
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
+
+  // Follow changes made outside React, e.g. the profile's language applied on sign-in.
+  useEffect(() => onLanguageChange(setLanguageState), []);
 
   const setLanguage = (lang: Language) => {
     setLangStorage(lang);
     setLanguageState(lang);
+    void saveLanguageChoice(lang);
   };
 
   return (

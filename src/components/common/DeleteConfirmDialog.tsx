@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { t } from "@/lib/i18n";
 
 interface DeleteConfirmDialogProps {
   open: boolean;
@@ -27,8 +28,8 @@ export const DeleteConfirmDialog = ({
   onOpenChange,
   title,
   description,
-  confirmLabel = "Elimina",
-  cancelLabel = "Annulla",
+  confirmLabel = t("delete"),
+  cancelLabel = t("cancel"),
   loading,
   onConfirm,
 }: DeleteConfirmDialogProps) => {

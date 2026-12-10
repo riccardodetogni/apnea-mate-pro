@@ -5,6 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Loader2 } from "lucide-react";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { t } from "@/lib/i18n";
+import { isValidFreedivingYear } from "@/lib/format";
 import {
   Dialog,
   DialogContent,
@@ -12,14 +14,16 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
-type FieldType = "name" | "bio" | "location" | "insurance_provider" | "freediving_since" | "instructor_brevetto_label";
+type FieldType = "name" | "bio" | "location" | "birth_place" | "insurance_provider" | "freediving_since" | "instructor_brevetto_label";
 
 interface ProfileEditDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   field: FieldType;
   currentValue: string;
-  onSave: (value: string) => Promise<void>;
+  /** Last name, edited together with the first name (field "name"). */
+  currentLastName?: string;
+  onSave: (value: string, lastName?: string) => Promise<void>;
 }
 
 const fieldConfig = {
@@ -45,6 +49,14 @@ const fieldConfig = {
     placeholderIt: "Es. Roma, Italia",
     placeholderEn: "E.g. Rome, Italy",
     maxLength: 150,
+    required: false,
+  },
+  birth_place: {
+    labelIt: "Luogo di nascita",
+    labelEn: "Place of birth",
+    placeholderIt: "Es. Genova",
+    placeholderEn: "E.g. Genoa",
+    maxLength: 80,
     required: false,
   },
   insurance_provider: {
@@ -78,36 +90,55 @@ export const ProfileEditDialog = ({
   onOpenChange,
   field,
   currentValue,
+  currentLastName,
   onSave,
 }: ProfileEditDialogProps) => {
   const { language } = useLanguage();
   const [value, setValue] = useState(currentValue);
+  // The profile shows "Name Lastname" but only the first name was editable,
+  // so a wrong last name could never be fixed (testbook, open point PROF).
+  const withLastName = field === "name";
+  const [lastName, setLastName] = useState(currentLastName ?? "");
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const config = fieldConfig[field];
 
   useEffect(() => {
     if (open) {
       setValue(currentValue);
+      setLastName(currentLastName ?? "");
+      setError(null);
     }
-  }, [open, currentValue]);
+  }, [open, currentValue, currentLastName]);
 
   const handleSave = async () => {
     if (config.required && !value.trim()) return;
-    if (field === "freediving_since" && value.trim()) {
-      const yr = parseInt(value, 10);
-      const currentYear = new Date().getFullYear();
-      if (isNaN(yr) || yr < 1950 || yr > currentYear) return;
+    if (withLastName) {
+      if (!lastName.trim()) {
+        setError(t("lastNameRequired"));
+        return;
+      }
+      if (lastName.trim().length > 60) {
+        setError(t("lastNameTooLong"));
+        return;
+      }
+    }
+    if (field === "freediving_since" && value.trim() && !isValidFreedivingYear(value)) {
+      setError(t("freedivingYearInvalid", { max: new Date().getFullYear() }));
+      return;
     }
     setSaving(true);
-    await onSave(value.trim());
+    await onSave(value.trim(), withLastName ? lastName.trim() : undefined);
     setSaving(false);
     onOpenChange(false);
   };
 
-  const title = language === "it"
-    ? `Modifica ${config.labelIt.toLowerCase()}`
-    : `Edit ${config.labelEn.toLowerCase()}`;
+  const title = withLastName
+    ? t("profileEditFullName")
+    : language === "it"
+      ? `Modifica ${config.labelIt.toLowerCase()}`
+      : `Edit ${config.labelEn.toLowerCase()}`;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -136,7 +167,10 @@ export const ProfileEditDialog = ({
           ) : (
             <Input
               value={value}
-              onChange={(e) => setValue(e.target.value)}
+              onChange={(e) => {
+                setValue(e.target.value);
+                setError(null);
+              }}
               placeholder={language === "it" ? config.placeholderIt : config.placeholderEn}
               maxLength={config.maxLength}
               type={field === "freediving_since" ? "number" : "text"}
@@ -146,7 +180,24 @@ export const ProfileEditDialog = ({
             />
           )}
 
-          {field === "freediving_since" && value && !isNaN(parseInt(value, 10)) && (
+          {withLastName && (
+            <>
+              <Label htmlFor="profile-last-name">{t("profileLastNameLabel")}</Label>
+              <Input
+                id="profile-last-name"
+                value={lastName}
+                onChange={(e) => {
+                  setLastName(e.target.value);
+                  setError(null);
+                }}
+                maxLength={60}
+              />
+            </>
+          )}
+
+          {error && <p className="text-xs text-destructive">{error}</p>}
+
+          {field === "freediving_since" && isValidFreedivingYear(value) && (
             <p className="text-xs text-muted-foreground">
               {Math.max(0, new Date().getFullYear() - parseInt(value, 10))}{" "}
               {language === "it" ? "anni di esperienza" : "years of experience"}

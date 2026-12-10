@@ -22,7 +22,7 @@ export const FeedbackFab = ({ className }: Props) => {
         aria-label={t("feedbackFabLabel")}
         onClick={() => setOpen(true)}
         className={cn(
-          "fixed left-3 z-30 h-11 w-11 rounded-full",
+          "hide-on-keyboard fixed left-3 z-30 h-11 w-11 rounded-full",
           "bg-card/80 backdrop-blur border border-border/60 shadow-lg",
           "text-card-foreground flex items-center justify-center",
           "hover:bg-card transition-colors active:scale-95",

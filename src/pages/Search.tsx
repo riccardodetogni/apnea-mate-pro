@@ -7,6 +7,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { t } from "@/lib/i18n";
 import { supabase } from "@/integrations/supabase/client";
+import { followUser, unfollowUser } from "@/lib/follows";
 import { useAuth } from "@/contexts/AuthContext";
 import { 
   Search as SearchIcon, 
@@ -19,6 +20,8 @@ import {
 } from "lucide-react";
 import { format } from "date-fns";
 import { it, enUS } from "date-fns/locale";
+import { environmentLabel } from "@/lib/spotEnvironment";
+import { memberCount } from "@/lib/memberCount";
 
 interface PersonResult {
   id: string;
@@ -340,16 +343,12 @@ const Search = () => {
     const person = people.find(p => p.user_id === userId);
     if (!person) return;
 
-    if (person.isFollowing) {
-      await supabase
-        .from("follows")
-        .delete()
-        .eq("follower_id", user.id)
-        .eq("following_id", userId);
-    } else {
-      await supabase
-        .from("follows")
-        .insert({ follower_id: user.id, following_id: userId });
+    try {
+      if (person.isFollowing) await unfollowUser(user.id, userId);
+      else await followUser(user.id, userId);
+    } catch (err) {
+      console.error("Error toggling follow:", err);
+      return;
     }
 
     setPeople(prev =>
@@ -370,7 +369,7 @@ const Search = () => {
     <AppLayout>
       {/* Header */}
       <div className="flex items-center gap-3 mb-4">
-        <button
+        <button aria-label={t("back")}
           onClick={() => navigate("/community")}
           className="w-10 h-10 rounded-full bg-muted/30 flex items-center justify-center hover:bg-muted/50 transition-colors"
         >
@@ -517,7 +516,7 @@ const Search = () => {
                     {group.location}
                   </p>
                   <p className="text-xs text-muted mt-1">
-                    {group.members_count} {t("members")}
+                    {memberCount(group.members_count)}
                   </p>
                 </button>
               ))}
@@ -577,7 +576,7 @@ const Search = () => {
                     {spot.location}
                   </p>
                   <span className="inline-block text-xs bg-secondary px-2 py-0.5 rounded-full mt-2">
-                    {spot.environment_type}
+                    {environmentLabel(spot.environment_type)}
                   </span>
                 </button>
               ))}

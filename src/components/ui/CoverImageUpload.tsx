@@ -3,6 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Camera, Loader2, X } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
+import { t } from "@/lib/i18n";
 
 interface CoverImageUploadProps {
   currentUrl: string | null;
@@ -58,8 +59,8 @@ export const CoverImageUpload = ({
 
     if (!ACCEPTED.includes(file.type)) {
       toast({
-        title: "Formato non supportato",
-        description: "Usa JPG, PNG o WebP.",
+        title: t("uploadUnsupportedFormat"),
+        description: t("uploadUseJpgPngWebp"),
         variant: "destructive",
       });
       if (inputRef.current) inputRef.current.value = "";
@@ -97,7 +98,7 @@ export const CoverImageUpload = ({
     } catch (err: any) {
       console.error("Cover upload error:", err);
       toast({
-        title: "Errore durante il caricamento",
+        title: t("uploadFailed"),
         description: err.message || "Riprova più tardi",
         variant: "destructive",
       });

@@ -4,7 +4,7 @@ import { t } from "@/lib/i18n";
 import { useAuth } from "@/contexts/AuthContext";
 import { useProfile } from "@/hooks/useProfile";
 import { useNavigate } from "react-router-dom";
-import { Calendar, Plus } from "lucide-react";
+import { Calendar, Plus, Users } from "lucide-react";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { CreateDisclaimerModal } from "./CreateDisclaimerModal";
@@ -44,9 +44,24 @@ export const CommunityHeader = () => {
       </div>
 
       {/* Action buttons */}
-      <div className="flex items-center gap-1.5 shrink-0">
+      <div className="flex items-center gap-1 shrink-0">
         {/* Notification bell */}
         <NotificationBell />
+
+        {/* All freedivers directory */}
+        <button
+          onClick={() => navigate("/users")}
+          className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-white/60 transition-colors"
+          style={{ 
+            background: 'rgba(255,255,255,0.86)',
+            backdropFilter: 'blur(14px)',
+            border: '1px solid rgba(15,23,42,0.10)'
+          }}
+          title={t("allUsers")}
+          aria-label={t("allUsers")}
+        >
+          <Users className="w-[18px] h-[18px] text-primary" />
+        </button>
 
         {/* My Sessions button */}
         <button
@@ -57,7 +72,8 @@ export const CommunityHeader = () => {
             backdropFilter: 'blur(14px)',
             border: '1px solid rgba(15,23,42,0.10)'
           }}
-          title="Le mie sessioni"
+          title={t("mySessions")}
+          aria-label={t("mySessions")}
         >
           <Calendar className="w-[18px] h-[18px] text-primary" />
         </button>

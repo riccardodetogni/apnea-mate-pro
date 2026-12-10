@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
+import { share } from "@/lib/platform";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { Button } from "@/components/ui/button";
 import { ContactInfo } from "@/components/events/ContactInfo";
@@ -7,10 +8,11 @@ import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { t } from "@/lib/i18n";
+import { refreshData } from "@/lib/refreshData";
+import { LocationPreview } from "@/components/spots/LocationPreview";
 import { fullName } from "@/lib/format";
 
 import { format } from "date-fns";
-import { it } from "date-fns/locale";
 import { ArrowLeft, Calendar, MapPin, Users, Loader2, UserPlus, UserMinus, Clock, Share2, GraduationCap, Pencil, Check, X, MoreVertical, Trash2, MessageCircle } from "lucide-react";
 import { createNotification } from "@/lib/notifications";
 import { ContactOrganiserSheet } from "@/components/chat/ContactOrganiserSheet";
@@ -21,6 +23,9 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { DeleteConfirmDialog } from "@/components/common/DeleteConfirmDialog";
+import { deleteErrorMessage } from "@/lib/deleteErrors";
+import { dateFnsLocale } from "@/lib/dateLocale";
+import { SafetyWarningModal } from "@/components/community/SafetyWarningModal";
 
 const courseTypeKeys: Record<string, string> = {
   beginner: "courseTypeBeginner",
@@ -42,6 +47,7 @@ const CourseDetails = () => {
   const [userStatus, setUserStatus] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [joining, setJoining] = useState(false);
+  const [safetyOpen, setSafetyOpen] = useState(false);
   const [participants, setParticipants] = useState<Array<{ id: string; user_id: string; status: string; profile: { name: string | null; last_name: string | null; avatar_url: string | null } | null }>>([]);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
@@ -109,6 +115,7 @@ const CourseDetails = () => {
       }
     } else {
       setUserStatus("pending");
+      void refreshData("courses");
       setReservedCount(c => c + 1);
       toast({ title: t("requestSent") });
 
@@ -159,6 +166,7 @@ const CourseDetails = () => {
     setUserStatus(null);
     setReservedCount(c => Math.max(0, c - 1));
     toast({ title: t("registrationCancelled") });
+    void refreshData("courses");
   };
 
   const handleApprove = async (participantId: string, participantUserId: string) => {
@@ -174,6 +182,7 @@ const CourseDetails = () => {
       return;
     }
     toast({ title: t("approvedTitle"), description: t("approvedDesc") });
+    void refreshData("courses");
     setParticipants((prev) => prev.map((p) => (p.id === participantId ? { ...p, status: "confirmed" } : p)));
     setParticipantCount((c) => c + 1);
 
@@ -203,6 +212,7 @@ const CourseDetails = () => {
       return;
     }
     toast({ title: t("rejectedTitle"), description: t("rejectedDesc") });
+    void refreshData("courses");
     setParticipants((prev) => prev.filter((p) => p.id !== participantId));
     setReservedCount((c) => Math.max(0, c - 1));
 
@@ -223,43 +233,24 @@ const CourseDetails = () => {
   };
 
   const handleShare = async () => {
-    try {
-      await navigator.share({ title: course?.title, url: window.location.href });
-    } catch {
-      await navigator.clipboard.writeText(window.location.href);
-      toast({ title: t("linkCopied") });
-    }
+    const result = await share({ path: `/courses/${id}`, title: course?.title });
+    if (result === "copied") toast({ title: t("linkCopied") });
   };
 
   const handleDeleteCourse = async () => {
     if (!course || !id) return;
     setDeleting(true);
-    const snapshot = participants.map((p) => p.user_id);
-    const { data, error } = await supabase.rpc("delete_course_cascade", { _course_id: id });
+    const { error } = await supabase.rpc("delete_course_cascade", { _course_id: id });
     setDeleting(false);
     if (error) {
-      const isPerm = error.message?.includes("insufficient_privilege");
-      toast({
-        title: "Errore",
-        description: isPerm
-          ? "Non hai i permessi per eliminare questo contenuto."
-          : "Impossibile eliminare. Riprova più tardi.",
-        variant: "destructive",
-      });
+      toast({ title: t("error"), description: deleteErrorMessage(error), variant: "destructive" });
       return;
     }
     setDeleteDialogOpen(false);
-    const recipients = (data as Array<{ user_id: string }> | null)?.map((r) => r.user_id) ?? snapshot;
-    for (const uid of recipients) {
-      await createNotification({
-        userId: uid,
-        type: "course_cancelled",
-        title: "Corso eliminato",
-        message: `Il corso "${course.title}" è stato eliminato dall'organizzatore`,
-        metadata: { course_id: course.id, course_title: course.title },
-      });
-    }
-    toast({ title: "Corso eliminato" });
+    // Participants are notified by delete_course_cascade itself (the guard on
+    // notifications refuses client inserts about something that no longer exists).
+    toast({ title: t("courseDeleted") });
+    void refreshData("courses");
     navigate("/community");
   };
 
@@ -291,12 +282,12 @@ const CourseDetails = () => {
     <AppLayout>
       {/* Header */}
       <div className="flex items-center gap-3 mb-4">
-        <button onClick={() => navigate(-1)} className="w-10 h-10 rounded-full bg-muted/30 flex items-center justify-center">
+        <button aria-label={t("back")} onClick={() => navigate(-1)} className="w-10 h-10 rounded-full bg-muted/30 flex items-center justify-center">
           <ArrowLeft className="w-5 h-5 text-foreground" />
         </button>
         <div className="flex-1" />
         {user && course && user.id === course.creator_id && (
-          <Button variant="outline" size="sm" onClick={() => navigate(`/courses/${id}/edit`)} className="gap-2">
+          <Button aria-label={t("edit")} variant="outline" size="sm" onClick={() => navigate(`/courses/${id}/edit`)} className="gap-2">
             <Pencil className="w-4 h-4" />
           </Button>
         )}
@@ -316,7 +307,7 @@ const CourseDetails = () => {
                 onSelect={() => setDeleteDialogOpen(true)}
               >
                 <Trash2 className="w-4 h-4 mr-2" />
-                Elimina
+                {t("delete")}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -329,18 +320,21 @@ const CourseDetails = () => {
           <span className="inline-flex items-center gap-1 text-xs py-1 px-2.5 rounded-full bg-emerald-500/20 text-emerald-300">
             <GraduationCap className="w-3 h-3" /> {t((courseTypeKeys[course.course_type] || "courseTypeBeginner") as any)}
           </span>
-          {course.is_paid && <span className="badge-level">💰 {t("paidSession")}</span>}
+          {course.is_paid && <span className="badge-level">💰 {t("paidActivity")}</span>}
         </div>
         <h1 className="text-xl font-bold text-card-foreground mb-2">{course.title}</h1>
         <div className="space-y-1.5 text-sm text-[hsl(var(--card-soft))]">
           <div className="flex items-center gap-2">
             <Calendar className="w-4 h-4" />
-            {format(start, "d MMM", { locale: it })} – {format(end, "d MMM yyyy", { locale: it })}
+            {format(start, "d MMM", { locale: dateFnsLocale() })} – {format(end, "d MMM yyyy", { locale: dateFnsLocale() })}
           </div>
           {course.location && (
             <div className="flex items-center gap-2">
               <MapPin className="w-4 h-4" /> {course.location}
             </div>
+          )}
+          {course.latitude != null && course.longitude != null && (
+            <LocationPreview latitude={Number(course.latitude)} longitude={Number(course.longitude)} className="pt-1" />
           )}
           {course.max_participants > 0 && (
             <div className="flex items-center gap-2">
@@ -353,10 +347,10 @@ const CourseDetails = () => {
 
       {/* Actions */}
       <div className="flex gap-3 mb-4">
-        {user && !userStatus && (() => {
+        {user && !userStatus && !isCreator && (() => {
           const isFull = course.max_participants > 0 && reservedCount >= course.max_participants;
           return (
-            <Button onClick={handleJoin} disabled={joining || isFull} className="flex-1 gap-2">
+            <Button onClick={() => setSafetyOpen(true)} disabled={joining || isFull} className="flex-1 gap-2">
               {joining ? <Loader2 className="w-4 h-4 animate-spin" /> : <UserPlus className="w-4 h-4" />}
               {isFull ? t("courseFull") : t("requestRegistration")}
             </Button>
@@ -380,7 +374,7 @@ const CourseDetails = () => {
           onClick={() => setContactSheetOpen(true)}
         >
           <MessageCircle className="w-4 h-4" />
-          Chiedi informazioni
+          {t("askForInfo")}
         </Button>
       )}
 
@@ -456,10 +450,10 @@ const CourseDetails = () => {
 
                     </span>
                     <div className="flex gap-1">
-                      <Button size="icon" variant="ghost" className="h-8 w-8 text-success hover:bg-success/20" onClick={() => handleApprove(p.id, p.user_id)} disabled={!!actionLoading}>
+                      <Button aria-label={t("approve")} size="icon" variant="ghost" className="h-8 w-8 text-success hover:bg-success/20" onClick={() => handleApprove(p.id, p.user_id)} disabled={!!actionLoading}>
                         {actionLoading === p.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
                       </Button>
-                      <Button size="icon" variant="ghost" className="h-8 w-8 text-destructive hover:bg-destructive/20" onClick={() => handleReject(p.id, p.user_id)} disabled={!!actionLoading}>
+                      <Button aria-label={t("reject")} size="icon" variant="ghost" className="h-8 w-8 text-destructive hover:bg-destructive/20" onClick={() => handleReject(p.id, p.user_id)} disabled={!!actionLoading}>
                         <X className="w-4 h-4" />
                       </Button>
                     </div>
@@ -503,8 +497,8 @@ const CourseDetails = () => {
       <DeleteConfirmDialog
         open={deleteDialogOpen}
         onOpenChange={setDeleteDialogOpen}
-        title="Elimina corso"
-        description="Sei sicuro di voler eliminare questo corso? I partecipanti iscritti verranno notificati. Questa azione è irreversibile."
+        title={t("deleteCourseTitle")}
+        description={t("deleteCourseDesc")}
         loading={deleting}
         onConfirm={handleDeleteCourse}
       />
@@ -519,6 +513,18 @@ const CourseDetails = () => {
           entityTitle={course.title}
         />
       )}
+      <SafetyWarningModal
+        open={safetyOpen}
+        onClose={() => setSafetyOpen(false)}
+        onConfirm={() => {
+          setSafetyOpen(false);
+          void handleJoin();
+        }}
+        sessionTitle={course?.title ?? ""}
+        sessionLevel="all_levels"
+        userCertified
+        loading={joining}
+      />
     </AppLayout>
   );
 };

@@ -2,7 +2,8 @@ import { lazy, Suspense } from "react";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { queryClient } from "@/lib/queryClient";
 import { BrowserRouter, Routes, Route, Navigate, useParams } from "react-router-dom";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { LanguageProvider } from "@/contexts/LanguageContext";
@@ -10,6 +11,8 @@ import RequireAuth from "./components/auth/RequireAuth";
 import RequireStaff from "./components/register/RequireStaff";
 import ErrorBoundary from "./components/ErrorBoundary";
 import EnvBadge from "./components/dev/EnvBadge";
+import NativeBridge from "./components/native/NativeBridge";
+import PushBridge from "./components/notifications/PushBridge";
 
 // Older unread-message emails linked to /chat/:id; keep those links working.
 const LegacyChatRedirect = () => {
@@ -19,8 +22,13 @@ const LegacyChatRedirect = () => {
 
 // Lazy-loaded pages
 const Landing = lazy(() => import("./pages/Landing"));
+// Prod-only: public schools PDF at /apneamate-scuole.pdf (Lovable asset of the prod project).
+const ScuolePdf = lazy(() => import("./pages/ScuolePdf"));
 const Auth = lazy(() => import("./pages/Auth"));
 const ResetPassword = lazy(() => import("./pages/ResetPassword"));
+const ConfirmEmail = lazy(() => import("./pages/ConfirmEmail"));
+const EmailConfirmed = lazy(() => import("./pages/EmailConfirmed"));
+const AuthConfirm = lazy(() => import("./pages/AuthConfirm"));
 const Onboarding = lazy(() => import("./pages/Onboarding"));
 const Community = lazy(() => import("./pages/Community"));
 const Spots = lazy(() => import("./pages/Spots"));
@@ -37,11 +45,13 @@ const GroupDetails = lazy(() => import("./pages/GroupDetails"));
 const GroupManage = lazy(() => import("./pages/GroupManage"));
 const CreateGroup = lazy(() => import("./pages/CreateGroup"));
 const Training = lazy(() => import("./pages/Training"));
+const TrainingHistory = lazy(() => import("./pages/TrainingHistory"));
 const Profile = lazy(() => import("./pages/Profile"));
 const UserProfile = lazy(() => import("./pages/UserProfile"));
 const Search = lazy(() => import("./pages/Search"));
 const Admin = lazy(() => import("./pages/Admin"));
 const DiscoverFreedivers = lazy(() => import("./pages/DiscoverFreedivers"));
+const AllUsers = lazy(() => import("./pages/AllUsers"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 const Messages = lazy(() => import("./pages/Messages"));
 const ChatThread = lazy(() => import("./pages/ChatThread"));
@@ -59,7 +69,6 @@ const FollowingSessions = lazy(() => import("./pages/FollowingSessions"));
 const AllEvents = lazy(() => import("./pages/AllEvents"));
 const AllCourses = lazy(() => import("./pages/AllCourses"));
 const Tools = lazy(() => import("./pages/Tools"));
-const ScuolePdf = lazy(() => import("./pages/ScuolePdf"));
 const Logbook = lazy(() => import("./pages/Logbook"));
 const CreateDiveLog = lazy(() => import("./pages/CreateDiveLog"));
 const DiveLogDetail = lazy(() => import("./pages/DiveLogDetail"));
@@ -74,16 +83,6 @@ const LibrettiIndex = lazy(() => import("./pages/register/LibrettiIndex"));
 const LibrettiAnteprima = lazy(() => import("./pages/register/LibrettiAnteprima"));
 const SignDiveTool = lazy(() => import("./pages/logbook/SignDiveTool"));
 
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      staleTime: 2 * 60 * 1000, // 2 minutes
-      gcTime: 10 * 60 * 1000, // 10 minutes
-      refetchOnWindowFocus: true,
-      retry: 1,
-    },
-  },
-});
 
 const PageSpinner = () => (
   <div className="min-h-screen bg-background flex items-center justify-center">
@@ -101,13 +100,22 @@ const App = () => (
           <EnvBadge />
           <BrowserRouter>
             <ErrorBoundary>
+              {/* Native shell glue (status bar, splash, Android back button,
+                  deep links, realtime recovery on resume). No-op on web.
+                  Must live inside BrowserRouter — it uses useNavigate(). */}
+              <NativeBridge />
+              <PushBridge />
               <Suspense fallback={<PageSpinner />}>
               <Routes>
                 <Route path="/" element={<Landing />} />
                 <Route path="/auth" element={<Auth />} />
                 <Route path="/admin-login" element={<Auth />} />
                 <Route path="/reset-password" element={<ResetPassword />} />
+                <Route path="/confirm-email" element={<ConfirmEmail />} />
+                <Route path="/email-confirmed" element={<EmailConfirmed />} />
+                <Route path="/auth/confirm" element={<AuthConfirm />} />
                 <Route path="/privacy" element={<PrivacyPolicy />} />
+                <Route path="/apneamate-scuole.pdf" element={<ScuolePdf />} />
                 <Route path="/unsubscribe" element={<Unsubscribe />} />
                 <Route path="/.lovable/oauth/consent" element={<OAuthConsent />} />
                 <Route path="/onboarding" element={<RequireAuth><Onboarding /></RequireAuth>} />
@@ -130,6 +138,7 @@ const App = () => (
                 <Route path="/groups/:id/manage" element={<RequireAuth><GroupManage /></RequireAuth>} />
                 <Route path="/create/group" element={<RequireAuth><CreateGroup /></RequireAuth>} />
                 <Route path="/training" element={<RequireAuth><Training /></RequireAuth>} />
+                <Route path="/training/history" element={<RequireAuth><TrainingHistory /></RequireAuth>} />
                 <Route path="/tools" element={<RequireAuth><Tools /></RequireAuth>} />
                 <Route path="/logbook" element={<RequireAuth><Logbook /></RequireAuth>} />
                 <Route path="/logbook/new" element={<RequireAuth><CreateDiveLog /></RequireAuth>} />
@@ -149,6 +158,7 @@ const App = () => (
                 <Route path="/search" element={<RequireAuth><Search /></RequireAuth>} />
                 <Route path="/admin" element={<RequireAuth><Admin /></RequireAuth>} />
                 <Route path="/discover" element={<RequireAuth><DiscoverFreedivers /></RequireAuth>} />
+                <Route path="/users" element={<RequireAuth><AllUsers /></RequireAuth>} />
                 <Route path="/messages" element={<RequireAuth><Messages /></RequireAuth>} />
                 <Route path="/messages/:id" element={<RequireAuth><ChatThread /></RequireAuth>} />
                 {/* Legacy link shape used by older email notifications */}
@@ -159,7 +169,6 @@ const App = () => (
                 <Route path="/courses/:id" element={<RequireAuth><CourseDetails /></RequireAuth>} />
                 <Route path="/events/:id/edit" element={<RequireAuth><EditEvent /></RequireAuth>} />
                 <Route path="/courses/:id/edit" element={<RequireAuth><EditCourse /></RequireAuth>} />
-                <Route path="/apneamate-scuole.pdf" element={<ScuolePdf />} />
                 {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
                 <Route path="*" element={<NotFound />} />
               </Routes>

@@ -1,12 +1,13 @@
+import { format } from "date-fns";
 import { MapPin, Calendar, Users, Ticket, Trophy, Compass, BadgeCheck } from "lucide-react";
 import type { EventWithDetails } from "@/hooks/useEvents";
 import { t } from "@/lib/i18n";
-import { formatDateRange } from "@/lib/format";
+import { dateFnsLocale } from "@/lib/dateLocale";
 
-const eventTypeConfig: Record<string, { label: string; icon: typeof Ticket; color: string; solid: string }> = {
-  stage: { label: "Stage", icon: Ticket, color: "bg-purple-500/20 text-purple-300", solid: "bg-purple-600" },
-  competition: { label: "Gara", icon: Trophy, color: "bg-red-500/20 text-red-300", solid: "bg-red-600" },
-  trip: { label: "Trip", icon: Compass, color: "bg-blue-500/20 text-blue-300", solid: "bg-blue-600" },
+const eventTypeConfig: Record<string, { labelKey: "eventTypeStage" | "eventTypeCompetition" | "eventTypeTrip"; icon: typeof Ticket; color: string; solid: string }> = {
+  stage: { labelKey: "eventTypeStage", icon: Ticket, color: "bg-purple-500/20 text-purple-300", solid: "bg-purple-600" },
+  competition: { labelKey: "eventTypeCompetition", icon: Trophy, color: "bg-red-500/20 text-red-300", solid: "bg-red-600" },
+  trip: { labelKey: "eventTypeTrip", icon: Compass, color: "bg-blue-500/20 text-blue-300", solid: "bg-blue-600" },
 };
 
 interface EventCardProps {
@@ -18,6 +19,11 @@ export const EventCard = ({ event, onClick }: EventCardProps) => {
   const config = eventTypeConfig[event.event_type] || eventTypeConfig.stage;
   const Icon = config.icon;
 
+  const formatDateRange = () => {
+    const start = new Date(event.start_date);
+    const end = new Date(event.end_date);
+    return `${format(start, "d", { locale: dateFnsLocale() })}–${format(end, "d MMM yyyy", { locale: dateFnsLocale() })}`;
+  };
 
   const hasCover = !!event.cover_image_url;
   const chipClass = hasCover ? "chip-solid" : "chip-session";
@@ -53,7 +59,7 @@ export const EventCard = ({ event, onClick }: EventCardProps) => {
       <div className="flex items-center gap-2 flex-wrap">
         <span className={typeChipClass}>
           <Icon className="w-3 h-3" />
-          {config.label}
+          {t(config.labelKey)}
         </span>
         {event.location && (
           <span className={`${chipClass} flex items-center gap-1`}>
@@ -66,7 +72,7 @@ export const EventCard = ({ event, onClick }: EventCardProps) => {
       {/* Date range */}
       <div className={`flex items-center gap-1.5 text-xs ${softText}`}>
         <Calendar className="w-3 h-3" />
-        {formatDateRange(event.start_date, event.end_date)}
+        {formatDateRange()}
       </div>
 
       {/* Title */}
@@ -79,7 +85,7 @@ export const EventCard = ({ event, onClick }: EventCardProps) => {
       {/* Duration + spots */}
       <div className="flex items-center gap-2 flex-wrap">
         <span className={chipClass}>
-          🏊 {event.days_count} {event.days_count === 1 ? "giorno" : "giorni"}
+          🏊 {event.days_count} {event.days_count === 1 ? t("dayOne") : t("days")}
         </span>
         {event.max_participants > 0 && (
           (() => {
@@ -131,7 +137,7 @@ export const EventCard = ({ event, onClick }: EventCardProps) => {
             </>
           )}
         </div>
-        <span className={hasCover ? "chip-solid text-[11px]" : "text-xs text-[hsl(var(--card-soft))] underline"}>Dettagli</span>
+        <span className={hasCover ? "chip-solid text-[11px]" : "text-xs text-[hsl(var(--card-soft))] underline"}>{t("details")}</span>
       </div>
     </button>
   );

@@ -1,3 +1,5 @@
+import { sendAppEmail } from "../_shared/send-app-email.ts";
+import { normalizeLang, someFreediver } from '../_shared/email-lang.ts'
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors'
 
@@ -53,7 +55,7 @@ Deno.serve(async (req) => {
       // Recipient profile: email + opt-out + name
       const { data: profile } = await supabase
         .from('profiles')
-        .select('email, name, last_name, email_notify_chat')
+        .select('email, name, last_name, email_notify_chat, preferred_language')
         .eq('user_id', row.user_id)
         .maybeSingle()
 
@@ -116,7 +118,7 @@ Deno.serve(async (req) => {
         .select('name, last_name')
         .eq('user_id', firstMsg.sender_id)
         .maybeSingle()
-      const senderName = [sender?.name, sender?.last_name].filter(Boolean).join(' ') || 'Un freediver'
+      const senderName = [sender?.name, sender?.last_name].filter(Boolean).join(' ') || someFreediver(normalizeLang(profile.preferred_language))
 
       // Conversation
       const { data: conversation } = await supabase
@@ -134,12 +136,12 @@ Deno.serve(async (req) => {
       const hourBucket = Math.floor(Date.now() / 3_600_000)
       const idempotencyKey = `chat-unread-${row.conversation_id}-${row.user_id}-${hourBucket}`
 
-      const { error: sendErr } = await supabase.functions.invoke('send-transactional-email', {
-        body: {
+      const sendErr = await sendAppEmail(supabase, {
           templateName: 'chat-unread-messages',
           recipientEmail: profile.email,
           idempotencyKey,
           templateData: {
+            lang: normalizeLang(profile.preferred_language),
             recipientName,
             senderName,
             conversationName,
@@ -148,8 +150,7 @@ Deno.serve(async (req) => {
             unreadCount: unreadCount ?? 1,
             isGroup,
           },
-        },
-      })
+      }).then(() => null, (e) => e)
 
       if (sendErr) {
         console.error('send failed', { id: row.id, err: sendErr })

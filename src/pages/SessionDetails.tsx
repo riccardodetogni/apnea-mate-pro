@@ -1,10 +1,12 @@
 import { useState } from "react";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
+import { share } from "@/lib/platform";
 import { useSessionDetails } from "@/hooks/useSessionDetails";
 import { useAuth } from "@/contexts/AuthContext";
 import { useCommunityContext } from "@/hooks/useCommunityContext";
 import { supabase } from "@/integrations/supabase/client";
-import { t } from "@/lib/i18n";
+import { t, getLocale } from "@/lib/i18n";
+import { refreshData } from "@/lib/refreshData";
 import { fullName } from "@/lib/format";
 
 import { createNotification } from "@/lib/notifications";
@@ -60,12 +62,14 @@ const formatDateTime = (dateTime: string): string => {
     hour: "2-digit",
     minute: "2-digit",
   };
-  return date.toLocaleDateString("it-IT", options);
+  return date.toLocaleDateString(getLocale(), options);
 };
 
 import { mapLevel, mapSessionType } from "@/lib/i18n";
 import { useRegisterForSession } from "@/hooks/useRegisterLink";
 import { RegisterLinkCard } from "@/components/register/RegisterLinkCard";
+import { joinOwnSession } from "@/lib/sessionParticipation";
+import { deleteErrorMessage } from "@/lib/deleteErrors";
 
 const SessionDetails = () => {
   const { id } = useParams<{ id: string }>();
@@ -88,57 +92,32 @@ const SessionDetails = () => {
   const [deleting, setDeleting] = useState(false);
 
   const handleShare = async () => {
-    try {
-      await navigator.share({
-        title: session?.title,
-        text: `Partecipa alla sessione "${session?.title}"`,
-        url: window.location.href,
-      });
-    } catch {
-      await navigator.clipboard.writeText(window.location.href);
-      toast({ title: t("linkCopied") });
-    }
+    // Share the canonical https URL, not window.location.href — under Capacitor
+    // the latter is capacitor://localhost/... which the recipient cannot open.
+    const result = await share({
+      path: `/sessions/${id}`,
+      title: session?.title,
+      text: `Partecipa alla sessione "${session?.title}"`,
+    });
+    if (result === "copied") toast({ title: t("linkCopied") });
   };
 
   const handleDeleteSession = async () => {
     if (!session || !id) return;
     setDeleting(true);
-    const participants = session.participants.filter(
-      (p) => p.status === "confirmed" || p.status === "pending"
-    );
-    const { data, error } = await supabase.rpc("delete_session_cascade", {
+    const { error } = await supabase.rpc("delete_session_cascade", {
       _session_id: id,
     });
     setDeleting(false);
     if (error) {
-      if (error.message?.includes("insufficient_privilege")) {
-        toast({
-          title: "Errore",
-          description: "Non hai i permessi per eliminare questo contenuto.",
-          variant: "destructive",
-        });
-      } else {
-        toast({
-          title: "Errore",
-          description: "Impossibile eliminare. Riprova più tardi.",
-          variant: "destructive",
-        });
-      }
+      toast({ title: t("error"), description: deleteErrorMessage(error), variant: "destructive" });
       return;
     }
     setDeleteDialogOpen(false);
-    const recipients = (data as Array<{ user_id: string }> | null)?.map((r) => r.user_id)
-      ?? participants.map((p) => p.user_id);
-    for (const uid of recipients) {
-      await createNotification({
-        userId: uid,
-        type: "session_cancelled",
-        title: "Sessione eliminata",
-        message: `La sessione "${session.title}" è stata eliminata dall'organizzatore`,
-        metadata: { session_id: session.id, session_title: session.title },
-      });
-    }
-    toast({ title: "Sessione eliminata" });
+    // Participants are notified by delete_session_cascade itself (the guard on
+    // notifications refuses client inserts about something that no longer exists).
+    toast({ title: t("sessionDeleted") });
+    void refreshData("sessions");
     navigate("/community");
   };
 
@@ -198,12 +177,12 @@ const SessionDetails = () => {
       const isCreator = user.id === session.creator_id;
 
       if (isCreator) {
-        // Auto-confirm creator joining own session
-        await supabase
-          .from("session_participants")
-          .update({ status: "confirmed" })
-          .eq("session_id", session.id)
-          .eq("user_id", user.id);
+        // Auto-confirm creator joining own session (rejoin_session above made the pending row).
+        const { error: confirmError } = await joinOwnSession(session.id, user.id);
+        if (confirmError) {
+          toast({ title: t("organizerJoinFailed"), variant: "destructive" });
+          return;
+        }
 
         toast({
           title: t("youJoined"),
@@ -224,8 +203,8 @@ const SessionDetails = () => {
         await createNotification({
           userId: session.creator_id,
           type: "session_join_request",
-          title: "Nuova richiesta di partecipazione",
-          message: `${userProfile?.name || "Un utente"} vuole partecipare a "${session.title}"`,
+          title: t("nJoinRequestTitle"),
+          message: t("nJoinRequestMsg", { name: userProfile?.name || t("nSomeone"), title: session.title }),
           metadata: {
             session_id: session.id,
             session_title: session.title,
@@ -247,6 +226,10 @@ const SessionDetails = () => {
         }
       }
     }
+    // Don't wait on realtime to show the new state: when its subscription
+    // fails the page stayed on "Request to join" until reload.
+    void refreshData("sessions");
+    await refetch();
   };
 
   const handleApprove = async (participantId: string, participantUserId: string) => {
@@ -269,8 +252,8 @@ const SessionDetails = () => {
       await createNotification({
         userId: participantUserId,
         type: "session_request_approved",
-        title: "Richiesta approvata!",
-        message: `La tua partecipazione a "${session!.title}" è stata confermata`,
+        title: t("nApprovedTitle"),
+        message: t("nApprovedMsg", { title: session!.title }),
         metadata: {
           session_id: session!.id,
           session_title: session!.title,
@@ -290,6 +273,10 @@ const SessionDetails = () => {
         console.error("Failed to send notification:", e);
       }
     }
+    // Don't wait on realtime to show the new state: when its subscription
+    // fails the page stayed on "Request to join" / "1 pending" until reload.
+    void refreshData("sessions");
+    await refetch();
   };
 
   const handleReject = async (participantId: string, participantUserId: string) => {
@@ -306,8 +293,8 @@ const SessionDetails = () => {
       await createNotification({
         userId: participantUserId,
         type: "session_request_rejected",
-        title: "Richiesta non accettata",
-        message: `La tua richiesta per "${session!.title}" non è stata accettata`,
+        title: t("nRejectedTitle"),
+        message: t("nRejectedMsg", { title: session!.title }),
         metadata: {
           session_id: session!.id,
           session_title: session!.title,
@@ -327,6 +314,10 @@ const SessionDetails = () => {
         console.error("Failed to send notification:", e);
       }
     }
+    // Don't wait on realtime to show the new state: when its subscription
+    // fails the page stayed on "Request to join" / "1 pending" until reload.
+    void refreshData("sessions");
+    await refetch();
   };
 
   const handleCancelSession = async () => {
@@ -347,8 +338,8 @@ const SessionDetails = () => {
         await createNotification({
           userId: participant.user_id,
           type: "session_cancelled",
-          title: "Sessione annullata",
-          message: `La sessione "${session!.title}" è stata annullata dall'organizzatore`,
+          title: t("nSessionCancelledTitle"),
+          message: t("nCancelledMsg", { title: session!.title }),
           metadata: {
             session_id: session!.id,
             session_title: session!.title,
@@ -356,6 +347,7 @@ const SessionDetails = () => {
         });
       }
 
+      void refreshData("sessions");
       navigate("/community");
     }
   };
@@ -378,6 +370,7 @@ const SessionDetails = () => {
       toast({ title: t("error"), description: error?.message || t("cannotCancelParticipation"), variant: "destructive" });
     } else {
       toast({ title: t("participationCancelled"), description: t("participationCancelledDesc") });
+      void refreshData("sessions");
       await refetch();
 
       // Notify creator that a participant left
@@ -390,13 +383,14 @@ const SessionDetails = () => {
       await createNotification({
         userId: session.creator_id,
         type: "session_cancelled",
-        title: "Partecipante ritirato",
-        message: `${userProfile?.name || "Un utente"} ha lasciato la sessione "${session.title}"`,
+        title: t("nParticipantLeftTitle"),
+        message: t("nParticipantLeftMsg", { name: userProfile?.name || t("nSomeone"), title: session.title }),
         metadata: {
           session_id: session.id,
           session_title: session.title,
           user_id: user.id,
           user_name: userProfile?.name || undefined,
+          notice: "participant_left",
         },
       });
     }
@@ -405,8 +399,8 @@ const SessionDetails = () => {
   if (loading) {
     return (
       <div className="min-h-screen bg-background">
-        <header className="sticky top-0 bg-background/80 backdrop-blur-sm border-b px-4 py-3 flex items-center gap-3 z-10">
-          <button onClick={() => navigate(backPath)} className="w-10 h-10 rounded-full bg-white/90 backdrop-blur-sm border border-border flex items-center justify-center">
+        <header className="sticky top-0 bg-background/80 backdrop-blur-sm border-b px-4 pb-3 flex items-center gap-3 z-10 safe-area-top">
+          <button aria-label={t("back")} onClick={() => navigate(backPath)} className="w-10 h-10 rounded-full bg-white/90 backdrop-blur-sm border border-border flex items-center justify-center">
             <ChevronLeft className="w-5 h-5 text-foreground" />
           </button>
           <Skeleton className="h-6 w-40" />
@@ -424,7 +418,7 @@ const SessionDetails = () => {
     return (
       <div className="min-h-screen bg-background flex flex-col items-center justify-center p-4">
         <AlertTriangle className="w-12 h-12 text-muted mb-4" />
-        <h2 className="text-lg font-semibold mb-2">{t("sessionNotFound")}</h2>
+        <h2 className="text-lg font-semibold mb-4 text-center max-w-xs">{t("sessionNotFound")}</h2>
         <Button variant="outline" onClick={() => navigate("/community")}>
           {t("backToCommunity")}
         </Button>
@@ -437,23 +431,71 @@ const SessionDetails = () => {
   const pendingParticipants = session.participants.filter(p => p.status === "pending");
   const confirmedParticipants = session.participants.filter(p => p.status === "confirmed");
 
+  // Confirmed participants: the organizer's view and, since testbook SMK-03,
+  // also confirmed participants (outsiders still only see the count).
+  const confirmedListCard = (
+    <div className="card-session !rounded-2xl !p-0">
+      <div className="relative z-[1] p-4">
+      <h3 className="font-semibold text-card-foreground mb-3 flex items-center gap-2">
+        <span className="w-6 h-6 rounded-full bg-success/20 text-success flex items-center justify-center text-sm">
+          {confirmedParticipants.length}
+        </span>
+        {t("confirmedParticipants")}
+      </h3>
+      {confirmedParticipants.length > 0 ? (
+        <div className="space-y-2">
+          {confirmedParticipants.map(p => (
+            <div key={p.id} className="flex items-center gap-3 p-2 rounded-xl bg-[hsl(var(--badge-blue-bg))]">
+              {p.profile?.avatar_url ? (
+                <img
+                  src={p.profile.avatar_url}
+                  alt={p.profile.name}
+                  className="w-8 h-8 rounded-full object-cover cursor-pointer hover:ring-2 hover:ring-primary/30 transition-all"
+                  onClick={() => navigate(`/users/${p.user_id}`, { state: { from: `/sessions/${id}` } })}
+                />
+              ) : (
+                <div
+                  className="w-8 h-8 rounded-full avatar-gradient flex items-center justify-center text-sm font-medium text-white cursor-pointer hover:ring-2 hover:ring-primary/30 transition-all"
+                  onClick={() => navigate(`/users/${p.user_id}`, { state: { from: `/sessions/${id}` } })}
+                >
+                  {p.profile?.name?.charAt(0).toUpperCase() || "?"}
+                </div>
+              )}
+              <span
+                className="flex-1 text-sm text-card-foreground cursor-pointer hover:text-primary transition-colors"
+                onClick={() => navigate(`/users/${p.user_id}`, { state: { from: `/sessions/${id}` } })}
+              >
+                {fullName(p.profile, t("user"))}
+              </span>
+              <Check className="w-4 h-4 text-success" />
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="text-sm text-[hsl(var(--card-muted))]">{t("noConfirmedParticipants")}</p>
+      )}
+      </div>
+    </div>
+  );
+
+
   return (
     <div className="min-h-screen bg-background pb-24">
       {/* Header */}
-      <header className="sticky top-0 bg-background/80 backdrop-blur-sm border-b px-4 py-3 flex items-center gap-3 z-10">
-        <button onClick={() => navigate(backPath)} className="w-10 h-10 rounded-full bg-white/90 backdrop-blur-sm border border-border flex items-center justify-center">
+      <header className="sticky top-0 bg-background/80 backdrop-blur-sm border-b px-4 pb-3 flex items-center gap-3 z-10 safe-area-top">
+        <button aria-label={t("back")} onClick={() => navigate(backPath)} className="w-10 h-10 rounded-full bg-white/90 backdrop-blur-sm border border-border flex items-center justify-center">
           <ChevronLeft className="w-5 h-5 text-foreground" />
         </button>
         <h1 className="font-semibold text-lg truncate flex-1">{session.title}</h1>
         <div className="flex items-center gap-2">
-          <button
+          <button aria-label={t("share")}
             onClick={handleShare}
             className="w-10 h-10 rounded-full bg-white/90 backdrop-blur-sm border border-border flex items-center justify-center hover:bg-muted transition-colors"
           >
             <Share2 className="w-4 h-4 text-foreground" />
           </button>
           {session.isCreator && session.status === "active" && (
-            <button
+            <button aria-label={t("edit")}
               onClick={() => navigate(`/sessions/${id}/edit`)}
               className="w-10 h-10 rounded-full bg-white/90 backdrop-blur-sm border border-border flex items-center justify-center hover:bg-muted transition-colors"
             >
@@ -465,19 +507,30 @@ const SessionDetails = () => {
               <DropdownMenuTrigger asChild>
                 <button
                   className="w-10 h-10 rounded-full bg-white/90 backdrop-blur-sm border border-border flex items-center justify-center hover:bg-muted transition-colors"
-                  aria-label="Altre azioni"
+                  aria-label={t("moreActions")}
                 >
                   <MoreVertical className="w-4 h-4 text-foreground" />
                 </button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                <DropdownMenuItem
-                  className="text-destructive focus:text-destructive"
-                  onSelect={() => setDeleteDialogOpen(true)}
-                >
-                  <Trash2 className="w-4 h-4 mr-2" />
-                  Elimina
-                </DropdownMenuItem>
+                {registerLink?.status === "chiuso" ? (
+                  // A closed register is kept by law: deleting would only fail.
+                  <DropdownMenuItem disabled className="flex-col items-start gap-0.5">
+                    <span className="flex items-center">
+                      <Trash2 className="w-4 h-4 mr-2" />
+                      {t("delete")}
+                    </span>
+                    <span className="text-[11px] text-muted-foreground">{t("deleteRegisterClosedShort")}</span>
+                  </DropdownMenuItem>
+                ) : (
+                  <DropdownMenuItem
+                    className="text-destructive focus:text-destructive"
+                    onSelect={() => setDeleteDialogOpen(true)}
+                  >
+                    <Trash2 className="w-4 h-4 mr-2" />
+                    {t("delete")}
+                  </DropdownMenuItem>
+                )}
               </DropdownMenuContent>
             </DropdownMenu>
           )}
@@ -673,7 +726,7 @@ const SessionDetails = () => {
 
                       </span>
                       <div className="flex gap-1">
-                        <Button
+                        <Button aria-label={t("approve")}
                           size="icon"
                           variant="ghost"
                           className="h-8 w-8 text-success hover:bg-success/20"
@@ -686,7 +739,7 @@ const SessionDetails = () => {
                             <Check className="w-4 h-4" />
                           )}
                         </Button>
-                        <Button
+                        <Button aria-label={t("reject")}
                           size="icon"
                           variant="ghost"
                           className="h-8 w-8 text-destructive hover:bg-destructive/20"
@@ -703,49 +756,7 @@ const SessionDetails = () => {
               </div>
             )}
 
-            {/* Confirmed Participants */}
-            <div className="card-session !rounded-2xl !p-0">
-              <div className="relative z-[1] p-4">
-              <h3 className="font-semibold text-card-foreground mb-3 flex items-center gap-2">
-                <span className="w-6 h-6 rounded-full bg-success/20 text-success flex items-center justify-center text-sm">
-                  {confirmedParticipants.length}
-                </span>
-                {t("confirmedParticipants")}
-              </h3>
-              {confirmedParticipants.length > 0 ? (
-                <div className="space-y-2">
-                  {confirmedParticipants.map(p => (
-                    <div key={p.id} className="flex items-center gap-3 p-2 rounded-xl bg-[hsl(var(--badge-blue-bg))]">
-                      {p.profile?.avatar_url ? (
-                        <img
-                          src={p.profile.avatar_url}
-                          alt={p.profile.name}
-                          className="w-8 h-8 rounded-full object-cover cursor-pointer hover:ring-2 hover:ring-primary/30 transition-all"
-                          onClick={() => navigate(`/users/${p.user_id}`, { state: { from: `/sessions/${id}` } })}
-                        />
-                      ) : (
-                        <div
-                          className="w-8 h-8 rounded-full avatar-gradient flex items-center justify-center text-sm font-medium text-white cursor-pointer hover:ring-2 hover:ring-primary/30 transition-all"
-                          onClick={() => navigate(`/users/${p.user_id}`, { state: { from: `/sessions/${id}` } })}
-                        >
-                          {p.profile?.name?.charAt(0).toUpperCase() || "?"}
-                        </div>
-                      )}
-                      <span
-                        className="flex-1 text-sm text-card-foreground cursor-pointer hover:text-primary transition-colors"
-                        onClick={() => navigate(`/users/${p.user_id}`, { state: { from: `/sessions/${id}` } })}
-                      >
-                        {fullName(p.profile, t("user"))}
-                      </span>
-                      <Check className="w-4 h-4 text-success" />
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="text-sm text-[hsl(var(--card-muted))]">{t("noConfirmedParticipants")}</p>
-              )}
-              </div>
-            </div>
+            {confirmedListCard}
 
             {/* Cancel Session */}
             <Button
@@ -758,9 +769,13 @@ const SessionDetails = () => {
           </div>
         )}
 
+        {!session.isCreator && session.myParticipation?.status === "confirmed" && (
+          <div className="space-y-4 mb-4">{confirmedListCard}</div>
+        )}
+
         {/* Join Button (for non-participants, non-creators) */}
         {!session.isCreator && !session.isParticipant && (
-          <div className="fixed bottom-0 left-0 right-0 p-4 bg-background/80 backdrop-blur-sm border-t">
+          <div className="fixed bottom-0 left-0 right-0 z-30 p-4 bg-background/80 backdrop-blur-sm border-t safe-area-bottom">
             <div className="max-w-[430px] mx-auto">
               <Button
                 variant="primaryGradient"
@@ -782,13 +797,13 @@ const SessionDetails = () => {
                 onClick={() => setContactSheetOpen(true)}
               >
                 <MessageCircle className="w-4 h-4" />
-                Chiedi informazioni
+                {t("askForInfo")}
               </Button>
               {spotsLeft > 0 && spotsLeft <= 3 && (
                 <p className="text-center text-sm text-warning mt-2">
                   {t("spotsLeftText")
                     .replace("{count}", String(spotsLeft))
-                    .replace("{spots}", spotsLeft === 1 ? t("spot" as any) : t("spots"))
+                    .replace("{spots}", spotsLeft === 1 ? t("placeOne") : t("spots"))
                     .replace("{suffix}", spotsLeft === 1 ? "" : "s")}
                 </p>
               )}
@@ -841,8 +856,8 @@ const SessionDetails = () => {
       <DeleteConfirmDialog
         open={deleteDialogOpen}
         onOpenChange={setDeleteDialogOpen}
-        title="Elimina sessione"
-        description="Sei sicuro di voler eliminare questa sessione? I partecipanti verranno notificati della cancellazione. Questa azione è irreversibile."
+        title={t("deleteSessionTitle")}
+        description={t("deleteSessionDesc")}
         loading={deleting}
         onConfirm={handleDeleteSession}
       />

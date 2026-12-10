@@ -1,13 +1,14 @@
 import { supabase } from "@/integrations/supabase/client";
 import { getOrCreateDMConversation } from "@/hooks/useConversations";
+import { t } from "@/lib/i18n";
 
 export type OrganiserEntityType = "session" | "event" | "course";
 
-const entityLabel: Record<OrganiserEntityType, string> = {
-  session: "sessione",
-  event: "evento",
-  course: "corso",
-};
+const entityLabelKey = {
+  session: "entitySession",
+  event: "entityEvent",
+  course: "entityCourse",
+} as const;
 
 export async function sendContactOrganiserMessage(params: {
   currentUserId: string;
@@ -18,7 +19,10 @@ export async function sendContactOrganiserMessage(params: {
 }): Promise<{ conversationId: string }> {
   const { currentUserId, organiserId, entityType, entityTitle, text } = params;
   const convId = await getOrCreateDMConversation(currentUserId, organiserId);
-  const body = `📌 Riguardo a "${entityTitle}" (${entityLabel[entityType]})\n\n${text.trim()}`;
+  const prefix = t("contactMessagePrefix")
+    .replace("{title}", entityTitle)
+    .replace("{type}", t(entityLabelKey[entityType]));
+  const body = `${prefix}\n\n${text.trim()}`;
   const { error } = await supabase.from("messages").insert({
     conversation_id: convId,
     sender_id: currentUserId,
@@ -28,20 +32,12 @@ export async function sendContactOrganiserMessage(params: {
   return { conversationId: convId };
 }
 
-export const contactOrganiserSuggestions: Record<OrganiserEntityType, string[]> = {
-  session: [
-    "Che livello è richiesto?",
-    "Serve attrezzatura specifica?",
-    "Ci sono ancora posti disponibili?",
-  ],
-  event: [
-    "Ci sono info su logistica e alloggio?",
-    "Che livello è richiesto?",
-    "È incluso il pranzo o i pasti?",
-  ],
-  course: [
-    "Qual è il programma del corso?",
-    "Serve una certificazione precedente?",
-    "Come si effettua il pagamento?",
-  ],
-};
+const suggestionKeys = {
+  session: ["csSessionLevel", "csSessionGear", "csSessionSeats"],
+  event: ["csEventLogistics", "csEventLevel", "csEventMeals"],
+  course: ["csCourseProgram", "csCoursePrereq", "csCoursePayment"],
+} as const;
+
+/** Resolved at call time so the chips follow the current UI language. */
+export const getContactOrganiserSuggestions = (entityType: OrganiserEntityType): string[] =>
+  suggestionKeys[entityType].map((key) => t(key));

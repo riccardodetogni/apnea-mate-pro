@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { useLibrettiAnteprima } from "@/hooks/useLibretti";
 import { useSignLibrettiGroup } from "@/hooks/useSigning";
+import { useDiveRegisterDetail } from "@/hooks/useDiveRegisters";
 import { PasswordReauthDialog } from "@/components/logbook/PasswordReauthDialog";
 import { useAuth } from "@/contexts/AuthContext";
 import { t } from "@/lib/i18n";
@@ -16,6 +17,7 @@ const LibrettiAnteprima = () => {
   const { user } = useAuth();
   const { data, isLoading } = useLibrettiAnteprima(id, groupId);
   const sign = useSignLibrettiGroup(id);
+  const { data: reg } = useDiveRegisterDetail(id);
   const [reauthOpen, setReauthOpen] = useState(false);
 
   if (isLoading || !data) {
@@ -29,7 +31,8 @@ const LibrettiAnteprima = () => {
   }
 
   const pending = data.members.filter((m) => !m.verified);
-  const canSign = data.instructor_user_id === user?.id && pending.length > 0;
+  const registerClosed = reg?.status === "chiuso";
+  const canSign = data.instructor_user_id === user?.id && pending.length > 0 && registerClosed;
 
   const handleConfirm = async (password: string) => {
     const signed = await sign.mutateAsync({ groupId: groupId!, password });
@@ -107,7 +110,9 @@ const LibrettiAnteprima = () => {
         <div className="rounded-2xl border border-border bg-secondary/60 p-3 text-xs text-muted-foreground text-center">
           {pending.length === 0
             ? t("laAllSigned")
-            : t("laOnlyResp")}
+            : !registerClosed
+              ? t("liSignAfterClose")
+              : t("laOnlyResp")}
         </div>
       )}
 

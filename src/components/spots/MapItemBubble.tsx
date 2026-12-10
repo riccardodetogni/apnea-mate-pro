@@ -2,7 +2,7 @@ import { MapPin, Heart, ChevronRight, Calendar, GraduationCap } from "lucide-rea
 import { Spot } from "@/hooks/useSpots";
 import { EventWithDetails } from "@/hooks/useEvents";
 import { CourseWithDetails } from "@/hooks/useCourses";
-import { t } from "@/lib/i18n";
+import { t, getLocale } from "@/lib/i18n";
 import { BrandIcon } from "@/components/brand/BrandIcon";
 
 const envEmoji: Record<string, string> = {
@@ -15,7 +15,7 @@ function formatDateRange(start: string, end: string): string {
   const s = new Date(start);
   const e = new Date(end);
   const sameDay = s.toDateString() === e.toDateString();
-  const fmt = new Intl.DateTimeFormat("it-IT", { day: "2-digit", month: "short" });
+  const fmt = new Intl.DateTimeFormat(getLocale(), { day: "2-digit", month: "short" });
   if (sameDay) return fmt.format(s);
   return `${fmt.format(s)} – ${fmt.format(e)}`;
 }
@@ -74,7 +74,7 @@ const MapItemBubble = ({ item, onViewDetails }: MapItemBubbleProps) => {
   }
 
   return (
-    <div className="fixed bottom-24 left-4 right-4 z-[1001] max-w-[430px] mx-auto animate-in slide-in-from-bottom duration-300">
+    <div className="hide-on-keyboard fixed bottom-24 left-4 right-4 z-30 max-w-[430px] mx-auto animate-in slide-in-from-bottom duration-300">
       <div
         onClick={onViewDetails}
         className="card-session !p-3 !flex-row !items-center !gap-3 cursor-pointer active:scale-[0.98] transition-transform"

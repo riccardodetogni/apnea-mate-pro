@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef } from "react";
-import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
+import { emailOwnersOfJoinRequest } from "@/lib/groupJoin";
+import { uniqueChannel } from "@/lib/realtime";
+import { refreshData } from "@/lib/refreshData";
 
 const sel = (s: string): string => s;
 
@@ -23,6 +26,7 @@ export interface Group {
   member_count?: number;
   tags?: string[];
   is_member?: boolean;
+  is_pending?: boolean;
   distance_km?: number | null;
   creator_is_instructor?: boolean;
 }
@@ -149,7 +153,7 @@ export const useGroups = (options: UseGroupsOptions = {}) => {
     };
 
     const channel = supabase
-      .channel("group-updates")
+      .channel(uniqueChannel("group-updates"))
       .on("postgres_changes", { event: "*", schema: "public", table: "group_members" }, invalidate)
       .subscribe();
 
@@ -175,6 +179,36 @@ export const useGroups = (options: UseGroupsOptions = {}) => {
     }
   }, [fetchNextPage]);
 
+  // Flip the membership in every cached groups list right away. Refetching the
+  // whole (fully loaded) infinite list takes several round trips, and until it
+  // landed the card kept showing "Join" after a successful join.
+  const patchMembership = useCallback(
+    async (groupId: string, status: "approved" | "pending" | null) => {
+      await queryClient.cancelQueries({ queryKey: ["groups"] });
+      queryClient.setQueriesData<InfiniteData<Group[]>>({ queryKey: ["groups"] }, (old) => {
+        if (!old?.pages) return old;
+        return {
+          ...old,
+          pages: old.pages.map((page) =>
+            page.map((g) => {
+              if (g.id !== groupId) return g;
+              const wasMember = !!g.is_member;
+              const isMember = status === "approved";
+              const delta = (isMember ? 1 : 0) - (wasMember ? 1 : 0);
+              return {
+                ...g,
+                is_member: isMember,
+                is_pending: status === "pending",
+                member_count: Math.max(0, (g.member_count ?? 0) + delta),
+              } as Group;
+            }),
+          ),
+        };
+      });
+    },
+    [queryClient],
+  );
+
   const joinGroup = async (groupId: string) => {
     if (!user) return { error: new Error("Not authenticated") };
     const group = groups.find(g => g.id === groupId);
@@ -184,68 +218,14 @@ export const useGroups = (options: UseGroupsOptions = {}) => {
       .from("group_members")
       .insert({ group_id: groupId, user_id: user.id, role: "member", status });
 
-    if (!error) queryClient.invalidateQueries({ queryKey: ["groups"] });
+    if (!error) {
+      await patchMembership(groupId, status);
+      void refreshData("groups");
+    }
 
-    // Notify group owners/admins when a join request needs approval
+    // In-app + push come from the group_members trigger; only email is sent here.
     if (!error && status === 'pending') {
-      try {
-        const { createNotification } = await import("@/lib/notifications");
-
-        // Fetch group + requester profile in parallel
-        const [{ data: groupRow }, { data: requesterProfile }] = await Promise.all([
-          supabase.from("groups").select("id, name, created_by").eq("id", groupId).single(),
-          supabase.from("profiles").select("name").eq("user_id", user.id).single(),
-        ]);
-
-        // Collect all owner/admin user_ids (approved owners/admins + group.created_by fallback)
-        const { data: owners } = await supabase
-          .from("group_members")
-          .select("user_id")
-          .eq("group_id", groupId)
-          .in("role", ["owner", "admin"])
-          .eq("status", "approved");
-
-        const ownerIds = new Set<string>();
-        (owners || []).forEach((o: any) => o.user_id && ownerIds.add(o.user_id));
-        if (groupRow?.created_by) ownerIds.add(groupRow.created_by);
-        ownerIds.delete(user.id); // never notify the requester
-
-        const groupName = groupRow?.name || "your group";
-        const requesterName = requesterProfile?.name || "Someone";
-
-        await Promise.all(
-          Array.from(ownerIds).map(async (ownerId) => {
-            await createNotification({
-              userId: ownerId,
-              type: "group_join_request",
-              title: "Nuova richiesta di adesione",
-              message: `${requesterName} ha chiesto di unirsi a "${groupName}"`,
-              metadata: {
-                group_id: groupId,
-                group_name: groupName,
-                user_id: user.id,
-                user_name: requesterName,
-              },
-            });
-
-            // Best-effort email
-            try {
-              await supabase.functions.invoke("send-group-notification", {
-                body: {
-                  type: "request_received",
-                  groupId,
-                  ownerId,
-                  requesterId: user.id,
-                },
-              });
-            } catch (e) {
-              console.error("send-group-notification failed:", e);
-            }
-          })
-        );
-      } catch (e) {
-        console.error("Failed to notify group owners of join request:", e);
-      }
+      await emailOwnersOfJoinRequest(groupId, user.id);
     }
 
     return { error, isPending: status === 'pending' };
@@ -258,7 +238,10 @@ export const useGroups = (options: UseGroupsOptions = {}) => {
       .delete()
       .eq("group_id", groupId)
       .eq("user_id", user.id);
-    if (!error) queryClient.invalidateQueries({ queryKey: ["groups"] });
+    if (!error) {
+      await patchMembership(groupId, null);
+      void refreshData("groups");
+    }
     return { error };
   };
 
@@ -271,7 +254,7 @@ export const useGroups = (options: UseGroupsOptions = {}) => {
     tags: group.tags || [],
     distanceKm: (group as any).distance_km ?? undefined,
     isMember: group.is_member || false,
-    isPending: (group as any).is_pending || false,
+    isPending: group.is_pending || false,
     requiresApproval: group.requires_approval || false,
     isInstructorLed: group.creator_is_instructor || false,
     isVerified: (group as any).verified || false,
@@ -284,7 +267,7 @@ export const useGroups = (options: UseGroupsOptions = {}) => {
     rawGroups: groups,
     loading,
     error: error as Error | null,
-    refetch: () => queryClient.invalidateQueries({ queryKey: ["groups"] }),
+    refetch: () => refreshData("groups"),
     hasMore: !!hasNextPage,
     loadMore: fetchNextPage,
     loadAll,

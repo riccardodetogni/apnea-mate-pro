@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
+import { followUser, unfollowUser } from "@/lib/follows";
 import { useUserLocation, calculateDistance } from "@/hooks/useUserLocation";
 import type { Database } from "@/integrations/supabase/types";
 
@@ -71,7 +72,8 @@ export const useDiscoverFreedivers = () => {
       // 2. Get candidate profiles (visible, not self, not already followed)
       const { data: profilesData } = await supabase
         .from("profiles")
-        .select("*")
+        // Only the public columns: other users' private ones are not readable.
+        .select("id, user_id, name, last_name, avatar_url, location")
         .eq("search_visibility", true)
         .neq("user_id", user.id);
 
@@ -240,20 +242,9 @@ export const useDiscoverFreedivers = () => {
 
     try {
       if (wasFollowing) {
-        // Unfollow
-        await supabase
-          .from("follows")
-          .delete()
-          .eq("follower_id", user.id)
-          .eq("following_id", targetUserId);
+        await unfollowUser(user.id, targetUserId);
       } else {
-        // Follow
-        await supabase
-          .from("follows")
-          .insert({
-            follower_id: user.id,
-            following_id: targetUserId,
-          });
+        await followUser(user.id, targetUserId);
       }
 
       // Update followsNobody state

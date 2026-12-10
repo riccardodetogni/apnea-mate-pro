@@ -1,9 +1,9 @@
+import { sendAppEmail } from "../_shared/send-app-email.ts";
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors'
 
 // Admin-only one-shot sender that enqueues a personalized launch email for
-// every address on the waitlist via the existing send-transactional-email
-// function. Idempotency keys make re-runs safe (no duplicate sends).
+// every address on the waitlist via the shared app-email send path. Idempotency keys make re-runs safe (no duplicate sends).
 
 const LAUNCH_KEY_PREFIX = 'launch-2026-05-22'
 const PAGE_SIZE = 200
@@ -128,9 +128,8 @@ Deno.serve(async (req) => {
       const templateName = `launch-announcement-${lang}`
       const idempotencyKey = `${LAUNCH_KEY_PREFIX}-${r.id}`
       try {
-        const { error } = await admin.functions.invoke('send-transactional-email', {
-          body: { templateName, recipientEmail: r.email, idempotencyKey },
-        })
+        const error = await sendAppEmail(admin, { templateName, recipientEmail: r.email, idempotencyKey })
+          .then(() => null, (e: Error) => e)
         if (error) {
           errors++
           console.error('launch send error', r.email, error.message)

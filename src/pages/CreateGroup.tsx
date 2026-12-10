@@ -9,6 +9,9 @@ import { ArrowLeft, Loader2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
+import { LocationAutocomplete } from "@/components/ui/LocationAutocomplete";
+import { LocationPickerField } from "@/components/spots/LocationPicker";
+import { refreshData } from "@/lib/refreshData";
 
 // Focus tags removed per V1 requirements
 
@@ -19,6 +22,8 @@ const CreateGroup = () => {
 
   const [name, setName] = useState("");
   const [location, setLocation] = useState("");
+  const [latitude, setLatitude] = useState<number | null>(null);
+  const [longitude, setLongitude] = useState<number | null>(null);
   const [groupType, setGroupType] = useState<"community" | "school" | "diving_center">("community");
   const [description, setDescription] = useState("");
   const [visibility, setVisibility] = useState<"open" | "approval">("open");
@@ -30,12 +35,12 @@ const CreateGroup = () => {
 
   const handleSubmit = async () => {
     if (!user) {
-      toast({ title: "Devi accedere per creare un gruppo", variant: "destructive" });
+      toast({ title: t("cgMustLogin"), variant: "destructive" });
       return;
     }
 
     if (!name.trim() || !location.trim()) {
-      toast({ title: "Compila tutti i campi obbligatori", variant: "destructive" });
+      toast({ title: t("cgFillRequired"), variant: "destructive" });
       return;
     }
 
@@ -48,6 +53,8 @@ const CreateGroup = () => {
         .insert({
           name: name.trim(),
           location: location.trim(),
+          latitude,
+          longitude,
           description: description.trim() || null,
           activity_type: "Misto",
           group_type: groupType,
@@ -67,11 +74,12 @@ const CreateGroup = () => {
         role: "admin",
       });
 
-      toast({ title: "Gruppo creato!" });
+      toast({ title: t("cgGroupCreated") });
+      void refreshData("groups");
       navigate(`/groups/${group.id}`);
     } catch (err) {
       console.error("Error creating group:", err);
-      toast({ title: "Errore nella creazione", variant: "destructive" });
+      toast({ title: t("cgCreateError"), variant: "destructive" });
     } finally {
       setLoading(false);
     }
@@ -81,7 +89,7 @@ const CreateGroup = () => {
     <AppLayout>
       {/* Header */}
       <div className="flex items-center gap-3 mb-6">
-        <button
+        <button aria-label={t("back")}
           onClick={() => navigate(-1)}
           className="w-10 h-10 rounded-full bg-muted/30 flex items-center justify-center hover:bg-muted/50 transition-colors"
         >
@@ -93,7 +101,7 @@ const CreateGroup = () => {
       <div className="space-y-6">
         {/* Name */}
         <div className="space-y-2">
-          <label className="text-sm font-medium text-foreground">Nome del gruppo *</label>
+          <label className="text-sm font-medium text-foreground">{t("cgNameLabel")} *</label>
           <Input
             value={name}
             onChange={e => setName(e.target.value)}
@@ -103,12 +111,31 @@ const CreateGroup = () => {
 
         {/* Location */}
         <div className="space-y-2">
-          <label className="text-sm font-medium text-foreground">{t("groupMainZone")} *</label>
-          <Input
+          <label htmlFor="group-location" className="text-sm font-medium text-foreground">{t("groupMainZone")} *</label>
+          <LocationAutocomplete
+            id="group-location"
+            allowFreeText
             value={location}
-            onChange={e => setLocation(e.target.value)}
+            onChange={setLocation}
+            onCoordinatesChange={(lat, lng) => {
+              setLatitude(lat);
+              setLongitude(lng);
+            }}
             placeholder={t("groupLocationPlaceholder")}
-          
+          />
+          <LocationPickerField
+            latitude={latitude}
+            longitude={longitude}
+            reverseGeocode
+            defaultOpen
+            title={t("groupLocationPinTitle")}
+            hint={t("groupLocationHint")}
+            onChange={(lat, lng, label) => {
+              setLatitude(lat);
+              setLongitude(lng);
+              // Fill the zone from the pin only when the user hasn't typed one.
+              if (label && !location.trim()) setLocation(label);
+            }}
           />
         </div>
 
@@ -147,11 +174,6 @@ const CreateGroup = () => {
               {t("groupTypeDivingCenter")}
             </button>
           </div>
-          {(groupType === "school" || groupType === "diving_center") && (
-            <p className="text-xs text-muted mt-2">
-              Per diventare partner verificato, contatta il nostro team dopo la creazione.
-            </p>
-          )}
         </div>
 
         {/* Description */}
@@ -203,7 +225,7 @@ const CreateGroup = () => {
           {loading ? (
             <>
               <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-              Creazione...
+              {t("creating")}
             </>
           ) : (
             t("createGroup")

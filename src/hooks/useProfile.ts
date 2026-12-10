@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
+import { ensureProfile } from "@/lib/ensureProfile";
 
 export type AppRole = "regular" | "certified" | "instructor" | "admin";
 export type CertificationStatus = "not_submitted" | "pending" | "approved" | "rejected";
@@ -19,8 +20,10 @@ export interface Profile {
   freediving_since: number | null;
   marketing_consent: boolean;
   email_notify_chat: boolean;
+  email_notify_group_activity: boolean;
   last_name: string | null;
   birth_date: string | null;
+  birth_place: string | null;
   instructor_brevetto_label: string | null;
   created_at: string;
   updated_at: string;
@@ -56,15 +59,24 @@ interface ProfileData {
 }
 
 async function fetchProfileData(userId: string): Promise<ProfileData> {
-  const { data: profileData, error: profileError } = await supabase
-    .from("profiles")
-    .select("*")
-    .eq("user_id", userId)
-    .single();
+  // The signed-in user's own full row. Private columns (email, birth date,
+  // notification settings…) are not readable through `from("profiles")`, which
+  // only exposes the public columns of every profile; get_my_profile() returns
+  // the caller's own row (auth.uid()), so `userId` must be the signed-in user.
+  const readProfile = () => supabase.rpc("get_my_profile").maybeSingle();
 
-  if (profileError && profileError.code !== "PGRST116") {
+  let { data: profileData, error: profileError } = await readProfile();
+
+  if (profileError) {
     console.error("Error fetching profile:", profileError);
   }
+
+  // Self-heal accounts whose profile row was never created at signup.
+  if (!profileData) {
+    await ensureProfile();
+    ({ data: profileData } = await readProfile());
+  }
+
 
   const { data: roles } = await supabase
     .from("user_roles")
@@ -106,7 +118,7 @@ export const useProfile = () => {
   const role = data?.role ?? "regular";
   const certification = data?.certification ?? null;
 
-  const updateProfile = async (updates: Partial<Pick<Profile, "name" | "location" | "avatar_url" | "search_visibility" | "bio" | "has_insurance" | "insurance_provider" | "freediving_since" | "marketing_consent" | "email_notify_chat" | "last_name" | "birth_date" | "instructor_brevetto_label">>) => {
+  const updateProfile = async (updates: Partial<Pick<Profile, "name" | "location" | "avatar_url" | "search_visibility" | "bio" | "has_insurance" | "insurance_provider" | "freediving_since" | "marketing_consent" | "email_notify_chat" | "email_notify_group_activity" | "last_name" | "birth_date" | "birth_place" | "instructor_brevetto_label">>) => {
     if (!user || !profile) return { error: new Error("No user or profile") };
 
     const { error } = await supabase

@@ -1,12 +1,12 @@
 import { useState, useMemo } from "react";
 import { Calendar } from "@/components/ui/calendar";
 import { format, isSameDay, parseISO } from "date-fns";
-import { it } from "date-fns/locale";
 import { useNavigate } from "react-router-dom";
 import { MapPin, Clock, ChevronRight } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { dateFnsLocale } from "@/lib/dateLocale";
 
 export interface CalendarSession {
   id: string;
@@ -92,7 +92,7 @@ export const SessionCalendar = ({ sessions, onSessionClick, navigateFrom }: Sess
         mode="single"
         selected={selectedDay}
         onSelect={(d) => d && setSelectedDay(d)}
-        locale={it}
+        locale={dateFnsLocale()}
         modifiers={modifiers}
         modifiersClassNames={modifiersClassNames}
         className="pointer-events-auto rounded-xl p-4 w-full session-calendar-wrapper"
@@ -132,7 +132,7 @@ export const SessionCalendar = ({ sessions, onSessionClick, navigateFrom }: Sess
       {/* Day sessions list */}
       <div className="space-y-2">
         <h3 className="text-sm font-medium text-muted-foreground">
-          {format(selectedDay, "EEEE d MMMM", { locale: it })}
+          {format(selectedDay, "EEEE d MMMM", { locale: dateFnsLocale() })}
         </h3>
         {daySessions.length === 0 ? (
           <p className="text-sm text-muted-foreground/60 py-4 text-center">{t("noSessionsOnDate")}</p>

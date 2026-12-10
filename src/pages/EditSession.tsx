@@ -10,6 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { t, getSessionTypes, getLevels } from "@/lib/i18n";
+import { refreshData } from "@/lib/refreshData";
 import {
   Select,
   SelectContent,
@@ -34,6 +35,8 @@ import {
   TooltipContent,
 } from "@/components/ui/tooltip";
 import { CoverImageUpload } from "@/components/ui/CoverImageUpload";
+import { localISODate } from "@/lib/format";
+import { notifyActivityRescheduled } from "@/lib/activityRescheduled";
 
 const EditSession = () => {
   const { id } = useParams<{ id: string }>();
@@ -65,7 +68,7 @@ const EditSession = () => {
   useEffect(() => {
     if (session) {
       const dateTime = new Date(session.date_time);
-      const dateStr = dateTime.toISOString().split("T")[0];
+      const dateStr = localISODate(dateTime);
       const timeStr = dateTime.toTimeString().slice(0, 5);
 
       setForm({
@@ -176,6 +179,12 @@ const EditSession = () => {
         .eq("id", id);
 
       if (updateError) throw updateError;
+      void refreshData("sessions");
+
+      // Participants used to learn about a move only by chance.
+      if (session && new Date(session.date_time).getTime() !== dateTime.getTime()) {
+        void notifyActivityRescheduled("session", id!, { dateTime: session.date_time });
+      }
 
       toast({
         title: t("sessionUpdated"),
@@ -230,8 +239,8 @@ const EditSession = () => {
   return (
     <div className="min-h-screen bg-background pb-6">
       {/* Header */}
-      <header className="sticky top-0 bg-background/80 backdrop-blur-sm border-b px-4 py-3 flex items-center gap-3 z-10">
-        <button
+      <header className="sticky top-0 bg-background/80 backdrop-blur-sm border-b px-4 pb-3 flex items-center gap-3 z-10 safe-area-top">
+        <button aria-label={t("back")}
           onClick={() => navigate(`/sessions/${id}`)}
           className="w-10 h-10 rounded-full bg-white/90 backdrop-blur-sm border border-border flex items-center justify-center"
         >
@@ -332,7 +341,7 @@ const EditSession = () => {
                   className="pl-10"
                   value={form.date}
                   onChange={(e) => setForm({ ...form, date: e.target.value })}
-                  min={new Date().toISOString().split("T")[0]}
+                  min={localISODate()}
                 />
               </div>
             </div>

@@ -1,41 +1,30 @@
-import { useState } from "react";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
 import { useUserProfile } from "@/hooks/useUserProfile";
 import { useFollow } from "@/hooks/useFollow";
 import { usePersonalBests, hasAnyPB } from "@/hooks/usePersonalBests";
-import { useReviews } from "@/hooks/useReviews";
 import { useAuth } from "@/contexts/AuthContext";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { t } from "@/lib/i18n";
+import { yearsFreediving } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { CertificationBadge } from "@/components/certification/CertificationStatus";
 import { PersonalBestsCard } from "@/components/profile/PersonalBestsCard";
-import { ReviewSummary } from "@/components/reviews/ReviewSummary";
-import { ReviewCard } from "@/components/reviews/ReviewCard";
-import { ReviewForm } from "@/components/reviews/ReviewForm";
+import { UserGroupsSection } from "@/components/profile/UserGroupsSection";
 import { 
   ChevronLeft,
   MapPin, 
   Calendar,
-  Users,
   Loader2,
   UserPlus,
   UserMinus,
   AlertCircle,
   MessageCircle,
-  Star,
   Pencil,
   Shield,
 } from "lucide-react";
 import { format } from "date-fns";
 import { it, enUS } from "date-fns/locale";
 import { getOrCreateDMConversation } from "@/hooks/useConversations";
-import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
 
 const UserProfile = () => {
   const { id } = useParams<{ id: string }>();
@@ -44,11 +33,9 @@ const UserProfile = () => {
   const backPath = (location.state as { from?: string })?.from || "/community";
   const { user } = useAuth();
   const { language } = useLanguage();
-  const { profile, sessions, sharedGroups, role, loading, error, isCertified, isInstructor } = useUserProfile(id);
+  const { profile, sessions, role, loading, error, isCertified, isInstructor } = useUserProfile(id);
   const { isFollowing, loading: followLoading, followersCount, toggleFollow, isOwnProfile } = useFollow(id);
   const { personalBests } = usePersonalBests(id);
-  const { reviews, stats, myReview, canReview, submitReview, deleteReview } = useReviews(id);
-  const [reviewSheetOpen, setReviewSheetOpen] = useState(false);
 
   const roleLabels: Record<string, string> = {
     regular: language === "it" ? "Utente" : "User",
@@ -74,8 +61,8 @@ const UserProfile = () => {
   if (error || !profile) {
     return (
       <div className="min-h-screen bg-background">
-        <header className="sticky top-0 bg-background/80 backdrop-blur-sm border-b px-4 py-3 flex items-center gap-3 z-10">
-          <button
+        <header className="sticky top-0 bg-background/80 backdrop-blur-sm border-b px-4 pb-3 flex items-center gap-3 z-10 safe-area-top">
+          <button aria-label={t("back")}
             onClick={() => navigate(backPath)}
             className="w-10 h-10 rounded-full bg-white/90 backdrop-blur-sm border border-border flex items-center justify-center"
           >
@@ -98,8 +85,8 @@ const UserProfile = () => {
   if (!profile.search_visibility && !isOwnProfile) {
     return (
       <div className="min-h-screen bg-background">
-        <header className="sticky top-0 bg-background/80 backdrop-blur-sm border-b px-4 py-3 flex items-center gap-3 z-10">
-          <button
+        <header className="sticky top-0 bg-background/80 backdrop-blur-sm border-b px-4 pb-3 flex items-center gap-3 z-10 safe-area-top">
+          <button aria-label={t("back")}
             onClick={() => navigate(backPath)}
             className="w-10 h-10 rounded-full bg-white/90 backdrop-blur-sm border border-border flex items-center justify-center"
           >
@@ -121,8 +108,8 @@ const UserProfile = () => {
   return (
     <div className="min-h-screen bg-background pb-6">
       {/* Header */}
-      <header className="sticky top-0 bg-background/80 backdrop-blur-sm border-b px-4 py-3 flex items-center gap-3 z-10">
-          <button
+      <header className="sticky top-0 bg-background/80 backdrop-blur-sm border-b px-4 pb-3 flex items-center gap-3 z-10 safe-area-top">
+          <button aria-label={t("back")}
             onClick={() => navigate(backPath)}
             className="w-10 h-10 rounded-full bg-white/90 backdrop-blur-sm border border-border flex items-center justify-center"
           >
@@ -156,9 +143,9 @@ const UserProfile = () => {
             <p className="text-sm text-[hsl(var(--card-muted))] mt-3 leading-relaxed">{profile.bio}</p>
           )}
 
-          {profile.freediving_since && (
+          {yearsFreediving(profile.freediving_since) !== null && (
             <p className="text-sm text-[hsl(var(--card-muted))] mt-2">
-              🌊 {Math.max(0, new Date().getFullYear() - profile.freediving_since)} {t("yearsFreediving")}
+              🌊 {yearsFreediving(profile.freediving_since)} {t("yearsFreediving")}
             </p>
           )}
 
@@ -230,29 +217,8 @@ const UserProfile = () => {
           </div>
         )}
 
-        {/* Shared groups */}
-        {sharedGroups.length > 0 && (
-          <div className="mb-6">
-            <h3 className="text-sm font-medium text-muted mb-3 flex items-center gap-2">
-              <Users className="w-4 h-4" />
-              {language === "it" ? "Gruppi in comune" : "Shared groups"}
-            </h3>
-            <div className="space-y-2">
-              {sharedGroups.map(group => (
-                <button
-                  key={group.id}
-                  onClick={() => navigate(`/groups/${group.id}`)}
-                  className="w-full card-session !rounded-xl !p-3 text-left"
-                >
-                  <div className="relative z-[1]">
-                  <p className="font-medium text-card-foreground text-sm">{group.name}</p>
-                  <p className="text-xs text-[hsl(var(--card-muted))]">{group.location}</p>
-                  </div>
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
+        {/* Schools / clubs / groups this user belongs to */}
+        <UserGroupsSection userId={profile.user_id} />
 
         {/* Sessions created by this user */}
         <div>
@@ -302,76 +268,7 @@ const UserProfile = () => {
             </div>
           )}
         </div>
-
-        {/* Reviews Section */}
-        <div className="mt-6">
-          <div className="flex items-center justify-between mb-3">
-            <h3 className="text-sm font-medium text-muted flex items-center gap-2">
-              <Star className="w-4 h-4" />
-              {t("reviews")}
-            </h3>
-            {stats.count > 0 && (
-              <ReviewSummary average={stats.average} count={stats.count} />
-            )}
-          </div>
-
-          {/* Leave / Edit review button */}
-          {user && !isOwnProfile && canReview && (
-            <Button
-              variant="outline"
-              className="w-full mb-3 gap-2"
-              onClick={() => setReviewSheetOpen(true)}
-            >
-              <Star className="w-4 h-4" />
-              {myReview ? t("editReview") : t("leaveReview")}
-            </Button>
-          )}
-
-          {reviews.length === 0 ? (
-            <div className="card-session !rounded-xl !p-0 text-center">
-              <div className="relative z-[1] p-4">
-                <p className="text-sm text-[hsl(var(--card-muted))]">{t("noReviews")}</p>
-              </div>
-            </div>
-          ) : (
-            <div className="space-y-2">
-              {reviews.map((review) => (
-                <ReviewCard
-                  key={review.id}
-                  rating={review.rating}
-                  comment={review.comment}
-                  createdAt={review.created_at}
-                />
-              ))}
-            </div>
-          )}
-        </div>
       </div>
-
-      {/* Review Sheet */}
-      <Sheet open={reviewSheetOpen} onOpenChange={setReviewSheetOpen}>
-        <SheetContent side="bottom" className="rounded-t-2xl">
-          <SheetHeader>
-            <SheetTitle>{myReview ? t("editReview") : t("leaveReview")}</SheetTitle>
-          </SheetHeader>
-          <div className="py-4">
-            <ReviewForm
-              initialRating={myReview?.rating || 0}
-              initialComment={myReview?.comment || ""}
-              isEditing={!!myReview}
-              onSubmit={async (rating, comment) => {
-                await submitReview.mutateAsync({ rating, comment });
-                setReviewSheetOpen(false);
-              }}
-              onDelete={myReview ? async () => {
-                await deleteReview.mutateAsync();
-                setReviewSheetOpen(false);
-              } : undefined}
-              onCancel={() => setReviewSheetOpen(false)}
-            />
-          </div>
-        </SheetContent>
-      </Sheet>
     </div>
   );
 };

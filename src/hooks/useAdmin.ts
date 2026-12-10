@@ -1,7 +1,9 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { refreshData } from "@/lib/refreshData";
 import { useProfile, Profile, AppRole } from "./useProfile";
 import { t } from "@/lib/i18n";
+import { createNotification } from "@/lib/notifications";
 
 export interface AdminGroup {
   id: string;
@@ -38,28 +40,23 @@ export const useAdmin = () => {
       if (!isAdmin) return;
       setUsersLoading(true);
       try {
-        const from = page * USERS_PAGE_SIZE;
-        const to = from + USERS_PAGE_SIZE - 1;
-
-        let query = supabase
-          .from("profiles")
-          .select("*", { count: "exact" })
-          .order("created_at", { ascending: false })
-          .range(from, to);
-
-        const q = search.trim();
-        if (q) {
-          const like = `%${q}%`;
-          query = query.or(`name.ilike.${like},last_name.ilike.${like},email.ilike.${like}`);
-        }
-
-        const { data: profiles, count, error } = await query;
+        // Admin-only RPC: other users' emails are not readable through
+        // `from("profiles")`, and the list both shows and searches them.
+        const { data: result, error } = await supabase.rpc("admin_search_profiles", {
+          p_search: search.trim(),
+          p_offset: page * USERS_PAGE_SIZE,
+          p_limit: USERS_PAGE_SIZE,
+        });
         if (error) {
           console.error("Error fetching users:", error);
           setAllUsers([]);
           setUsersTotal(0);
           return;
         }
+        const { rows: profiles, total: count } = (result ?? { rows: [], total: 0 }) as unknown as {
+          rows: Profile[];
+          total: number;
+        };
 
         const ids = (profiles || []).map((p) => p.user_id);
         let rolesByUser = new Map<string, AppRole[]>();
@@ -172,10 +169,47 @@ export const useAdmin = () => {
           message: verified
             ? `${t("groupVerified")}: "${group.name}"`
             : `${t("verificationRemoved")}: "${group.name}"`,
-          metadata: { group_id: groupId },
+          metadata: {
+            group_id: groupId,
+            group_name: group.name,
+            notice: verified ? "verified" : "verification_removed",
+          },
         });
       }
 
+      void refreshData("groups");
+      await fetchAllGroups();
+    }
+
+    return { error };
+  };
+
+  // Dismisses a pending request without touching `verified`: toggling the
+  // switch on and off instead would fire the register-attribution trigger.
+  const rejectGroupVerification = async (groupId: string) => {
+    const { error } = await supabase
+      .from("groups")
+      .update({ verification_requested: false })
+      .eq("id", groupId);
+
+    if (!error) {
+      const { data: group } = await supabase
+        .from("groups")
+        .select("created_by, name")
+        .eq("id", groupId)
+        .maybeSingle();
+
+      if (group?.created_by) {
+        await createNotification({
+          userId: group.created_by,
+          type: "group_verification_rejected",
+          title: t("verificationRejected"),
+          message: group.name,
+          metadata: { group_id: groupId, group_name: group.name },
+        });
+      }
+
+      void refreshData("groups");
       await fetchAllGroups();
     }
 
@@ -201,6 +235,7 @@ export const useAdmin = () => {
     ensureGroupsLoaded,
     updateUserRole,
     toggleGroupVerification,
+    rejectGroupVerification,
     refresh: () => {
       fetchUsersPage(usersPage, usersSearch);
       if (groupsLoadedRef.current) fetchAllGroups();

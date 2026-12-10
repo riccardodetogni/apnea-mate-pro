@@ -1,5 +1,13 @@
 import { useState, useEffect } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import { isNative, storageGet, storageSet } from "@/lib/platform";
+import {
+  PENDING_RESET_EMAIL_KEY,
+  PENDING_SIGNUP_EMAIL_KEY,
+  recoveryEmailRedirect,
+  resendSignupEmail,
+} from "@/lib/authEmail";
+import { authErrorCode, authErrorMessage, retryAfterSeconds } from "@/lib/authErrors";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -7,9 +15,12 @@ import { useAuth } from "@/contexts/AuthContext";
 import { t } from "@/lib/i18n";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useToast } from "@/hooks/use-toast";
-import { Mail, Loader2, ArrowLeft, CheckCircle, Info } from "lucide-react";
+import { useCooldown } from "@/hooks/useCooldown";
+import { Mail, Loader2, ArrowLeft, CheckCircle, Info, KeyRound } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { resolvePostAuthRoute } from "@/lib/ensureProfile";
 import { Logo } from "@/components/brand/Logo";
+import { localISODate } from "@/lib/format";
 
 declare global {
   interface Window {
@@ -56,8 +67,14 @@ const LanguageToggle = () => {
 };
 
 const Auth = () => {
+  // Subscribe to the language so the whole page re-renders on the toggle, not
+  // just the toggle itself.
+  useLanguage();
   const [searchParams] = useSearchParams();
   const initialMode: AuthMode = searchParams.get("mode") === "register" ? "register" : "login";
+  // Arrived from /email-confirmed (deep link) or "already confirmed" on the code screen.
+  const confirmedViaLink = searchParams.get("confirmed") === "1";
+  const cameFromConfirmation = confirmedViaLink || searchParams.get("from") === "confirm";
   const [mode, setMode] = useState<AuthMode>(initialMode);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -70,40 +87,46 @@ const Auth = () => {
   const [confirmationSent, setConfirmationSent] = useState(false);
   const [needsConfirmation, setNeedsConfirmation] = useState(false);
   const [resending, setResending] = useState(false);
-  
-  const { signIn, signUp, user } = useAuth();
+  const resendCooldown = useCooldown();
+
+  const { signIn, signUp, user, completePendingSignup } = useAuth();
   const navigate = useNavigate();
   const { toast } = useToast();
 
   useEffect(() => {
     if (user) {
-      // If the user came from the OAuth consent screen (or another protected
-      // flow), send them back there instead of the default landing page.
-      const rawNext = searchParams.get("next");
-      const isSafeNext =
-        typeof rawNext === "string" && rawNext.startsWith("/") && !rawNext.startsWith("//");
-      if (isSafeNext) {
-        navigate(rawNext);
-        return;
-      }
-      // Check if profile exists by querying the database
-      const checkProfile = async () => {
-        const { data: profile } = await supabase
-          .from("profiles")
-          .select("name, location")
-          .eq("user_id", user.id)
-          .single();
-
-        // If profile has been completed (has location set), go to community
-        if (profile?.location) {
-          navigate("/community");
-        } else {
-          navigate("/onboarding");
-        }
-      };
-      checkProfile();
+      (async () => {
+        // Send the user to onboarding or the app, creating their profile row
+        // first if signup never produced one.
+        const home = await resolvePostAuthRoute(user.id);
+        // If they came from a protected page (RequireAuth) or the OAuth consent
+        // screen, go back there. Onboarding still wins for a half-registered
+        // account, except on the OAuth consent screen, which must round-trip.
+        const rawNext = searchParams.get("next");
+        const isSafeNext =
+          typeof rawNext === "string" && rawNext.startsWith("/") && !rawNext.startsWith("//");
+        const useNext =
+          isSafeNext && (home !== "/onboarding" || rawNext.startsWith("/.lovable/"));
+        navigate(useNext ? rawNext : home, { replace: true });
+      })();
     }
   }, [user, navigate]);
+
+  // Coming back from an email confirmation: prefill the address, and if this
+  // app session still holds the sign-up credentials, sign in straight away.
+  useEffect(() => {
+    if (!cameFromConfirmation) return;
+    setMode("login");
+    let cancelled = false;
+    (async () => {
+      const remembered = await storageGet(PENDING_SIGNUP_EMAIL_KEY);
+      if (!cancelled && remembered) setEmail((current) => current || remembered);
+      if (confirmedViaLink) await completePendingSignup();
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [cameFromConfirmation, confirmedViaLink, completePendingSignup]);
 
   const validateEmail = (email: string): boolean => {
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -119,87 +142,54 @@ const Auth = () => {
     return age;
   };
 
+  const showError = (description: string, title: string = t("error")) =>
+    toast({ title, description, variant: "destructive" });
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     const trimmedEmail = email.trim().toLowerCase();
-    
+
     if (!trimmedEmail || !password) {
-      toast({
-        title: "Errore",
-        description: "Inserisci email e password",
-        variant: "destructive",
-      });
+      showError(t("authFillEmailPassword"));
       return;
     }
 
     if (!validateEmail(trimmedEmail)) {
-      toast({
-        title: "Errore",
-        description: "Inserisci un indirizzo email valido",
-        variant: "destructive",
-      });
+      showError(t("authInvalidEmail"));
       return;
     }
 
     if (mode === "register") {
       if (!firstName.trim() || !lastName.trim()) {
-        toast({
-          title: "Errore",
-          description: "Inserisci nome e cognome",
-          variant: "destructive",
-        });
+        showError(t("authEnterFullName"));
         return;
       }
       if (firstName.trim().length > 60 || lastName.trim().length > 60) {
-        toast({
-          title: "Errore",
-          description: "Nome e cognome devono essere massimo 60 caratteri",
-          variant: "destructive",
-        });
+        showError(t("authNameTooLong"));
         return;
       }
       if (!birthDate) {
-        toast({
-          title: "Errore",
-          description: "Inserisci la tua data di nascita",
-          variant: "destructive",
-        });
+        showError(t("authEnterBirthDate"));
         return;
       }
       const dob = new Date(birthDate);
       if (isNaN(dob.getTime()) || dob >= new Date()) {
-        toast({
-          title: "Errore",
-          description: "Inserisci una data di nascita valida",
-          variant: "destructive",
-        });
+        showError(t("authInvalidBirthDate"));
         return;
       }
       if (calculateAge(birthDate) < 18) {
-        toast({
-          title: "Errore",
-          description: "Devi avere almeno 18 anni per registrarti",
-          variant: "destructive",
-        });
+        showError(t("authMustBeAdult"));
         return;
       }
       if (password !== confirmPassword) {
-        toast({
-          title: "Errore",
-          description: "Le password non coincidono",
-          variant: "destructive",
-        });
+        showError(t("authPasswordsMismatch"));
         return;
       }
     }
 
     if (password.length < 6) {
-      toast({
-        title: "Errore",
-        description: "La password deve essere di almeno 6 caratteri",
-        variant: "destructive",
-      });
+      showError(t("authPasswordTooShort"));
       return;
     }
 
@@ -208,59 +198,41 @@ const Auth = () => {
     try {
       if (mode === "login") {
         const { error } = await signIn(trimmedEmail, password);
-        if (error) {
-          let errorMessage = error.message;
-          if (error.message === "Invalid login credentials") {
-            errorMessage = "Credenziali non valide";
-            setNeedsConfirmation(false);
-          } else if (error.message.includes("Email not confirmed")) {
-            errorMessage = "Email non confermata. Controlla la tua casella di posta.";
-            setNeedsConfirmation(true);
-          } else {
-            setNeedsConfirmation(false);
-          }
-          toast({
-            title: "Errore di accesso",
-            description: errorMessage,
-            variant: "destructive",
-          });
-        } else {
-          setNeedsConfirmation(false);
-        }
+        setNeedsConfirmation(authErrorCode(error) === "email_not_confirmed");
+        if (error) showError(authErrorMessage(error), t("authLoginErrorTitle"));
       } else {
-        const { error } = await signUp(trimmedEmail, password, {
+        const { error, alreadyRegistered } = await signUp(trimmedEmail, password, {
           name: firstName.trim(),
           lastName: lastName.trim(),
           birthDate,
         });
-        if (error) {
-          if (error.message.includes("already registered")) {
-            toast({
-              title: "Utente esistente",
-              description: "Questo indirizzo email è già registrato. Prova ad accedere.",
-              variant: "destructive",
-            });
-          } else {
-            toast({
-              title: "Errore di registrazione",
-              description: error.message,
-              variant: "destructive",
-            });
-          }
+        if (alreadyRegistered) {
+          showError(t("authAlreadyRegisteredDesc"), t("authAlreadyRegisteredTitle"));
+          setMode("login");
+          setPassword("");
+          setConfirmPassword("");
+        } else if (error) {
+          showError(authErrorMessage(error), t("authSignupErrorTitle"));
         } else {
           // GTM: notifica "Registrazione Completa" per il trigger ADV
           window.dataLayer = window.dataLayer || [];
           window.dataLayer.push({ event: "account_activated" });
+          // Remember the address so the code screen can prefill it.
+          await storageSet(PENDING_SIGNUP_EMAIL_KEY, trimmedEmail);
+          if (isNative) {
+            // The email the app gets carries only the code (see auth-email-hook),
+            // so go straight to code entry.
+            navigate("/confirm-email");
+            return;
+          }
           // Registration successful - show confirmation screen
           setConfirmationSent(true);
+          resendCooldown.start();
         }
       }
     } catch (error) {
-      toast({
-        title: "Errore",
-        description: "Si è verificato un errore. Riprova.",
-        variant: "destructive",
-      });
+      console.error(error);
+      showError(t("authGenericError"));
     } finally {
       setLoading(false);
     }
@@ -268,24 +240,16 @@ const Auth = () => {
 
   const handleForgotPassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     const trimmedEmail = email.trim().toLowerCase();
-    
+
     if (!trimmedEmail) {
-      toast({
-        title: "Errore",
-        description: "Inserisci la tua email",
-        variant: "destructive",
-      });
+      showError(t("authEnterEmail"));
       return;
     }
 
     if (!validateEmail(trimmedEmail)) {
-      toast({
-        title: "Errore",
-        description: "Inserisci un indirizzo email valido",
-        variant: "destructive",
-      });
+      showError(t("authInvalidEmail"));
       return;
     }
 
@@ -293,28 +257,32 @@ const Auth = () => {
 
     try {
       const { error } = await supabase.auth.resetPasswordForEmail(trimmedEmail, {
-        redirectTo: `${window.location.origin}/reset-password`,
+        redirectTo: recoveryEmailRedirect(),
       });
 
       if (error) {
-        toast({
-          title: "Errore",
-          description: error.message,
-          variant: "destructive",
-        });
+        showError(authErrorMessage(error));
       } else {
-        setResetEmailSent(true);
+        // Remember the address so the code form can prefill it. In the app the
+        // emailed link cannot reopen the native shell, so the user comes back
+        // via the code that the same email carries.
+        await storageSet(PENDING_RESET_EMAIL_KEY, trimmedEmail);
         toast({
           title: t("resetLinkSent"),
-          description: t("resetLinkSentDesc"),
+          description: isNative ? t("resetLinkSentAppDesc") : t("resetLinkSentDesc"),
         });
+        if (isNative) {
+          // Go straight to code entry. The interstitial below offers it as a
+          // secondary button, which reads as optional — so an app user taps the
+          // emailed link instead, lands in Safari, and never gets back here.
+          navigate("/reset-password");
+          return;
+        }
+        setResetEmailSent(true);
       }
     } catch (error) {
-      toast({
-        title: "Errore",
-        description: "Si è verificato un errore. Riprova.",
-        variant: "destructive",
-      });
+      console.error(error);
+      showError(t("authGenericError"));
     } finally {
       setLoading(false);
     }
@@ -330,38 +298,28 @@ const Auth = () => {
   const handleResendConfirmation = async () => {
     const trimmedEmail = email.trim().toLowerCase();
     if (!trimmedEmail || !validateEmail(trimmedEmail)) {
-      toast({
-        title: "Errore",
-        description: "Inserisci un indirizzo email valido",
-        variant: "destructive",
-      });
+      showError(t("authInvalidEmail"));
       return;
     }
     setResending(true);
     try {
-      const { error } = await supabase.auth.resend({
-        type: "signup",
-        email: trimmedEmail,
-      });
+      const { error } = await resendSignupEmail(trimmedEmail);
       if (error) {
-        toast({
-          title: "Errore",
-          description: error.message,
-          variant: "destructive",
-        });
+        const wait = retryAfterSeconds(error);
+        if (wait) resendCooldown.start(wait);
+        showError(authErrorMessage(error));
       } else {
+        await storageSet(PENDING_SIGNUP_EMAIL_KEY, trimmedEmail);
+        resendCooldown.start();
         toast({
-          title: "Email inviata",
-          description: "Ti abbiamo re-inviato il link di conferma. Controlla la casella (e lo spam).",
+          title: t("resendCode"),
+          description: t("resendCodeSent"),
         });
-        setNeedsConfirmation(false);
+        if (isNative) navigate("/confirm-email");
       }
-    } catch {
-      toast({
-        title: "Errore",
-        description: "Si è verificato un errore. Riprova.",
-        variant: "destructive",
-      });
+    } catch (error) {
+      console.error(error);
+      showError(t("authGenericError"));
     } finally {
       setResending(false);
     }
@@ -377,21 +335,31 @@ const Auth = () => {
             <Mail className="w-8 h-8 text-primary" />
           </div>
           <h1 className="text-xl font-bold text-foreground mb-2">
-            Controlla la tua email
+            {t("confirmEmailTitle")}
           </h1>
           <p className="text-sm text-muted mb-4">
-            Ti abbiamo inviato un link per confermare il tuo account.
+            {isNative ? t("confirmEmailAppDesc") : t("confirmEmailLinkDesc")}
           </p>
           <p className="text-sm text-muted mb-6">
-            Email inviata a <strong className="text-foreground">{email}</strong>
+            {t("confirmEmailSentTo")} <strong className="text-foreground">{email}</strong>
           </p>
           <div className="bg-card border rounded-xl p-4 mb-6 text-left">
             <p className="text-sm text-card-foreground/70">
-              📧 Controlla anche la cartella spam<br/>
-              ⏱️ Il link scade tra 24 ore<br/>
-              ✅ Dopo la conferma, potrai accedere
+              {t("confirmEmailTipSpam")}<br/>
+              {t("confirmEmailTipExpiry")}<br/>
+              {t("confirmEmailTipAfter")}
             </p>
           </div>
+          {/* The link only works in a browser; the code works everywhere, app included. */}
+          <Button
+            variant="primaryGradient"
+            size="lg"
+            className="w-full h-12 mb-3"
+            onClick={() => navigate("/confirm-email")}
+          >
+            <KeyRound className="w-5 h-5" />
+            {t("enterCodeInstead")}
+          </Button>
           <Button
             variant="outline"
             size="lg"
@@ -399,7 +367,7 @@ const Auth = () => {
             onClick={switchToLogin}
           >
             <ArrowLeft className="w-5 h-5" />
-            Torna al login
+            {t("backToLogin")}
           </Button>
         </div>
       </div>
@@ -420,11 +388,23 @@ const Auth = () => {
               {t("resetLinkSent")}
             </h1>
             <p className="text-sm text-muted mb-6">
-              {t("resetLinkSentDesc")}
+              {isNative ? t("resetLinkSentAppDesc") : t("resetLinkSentDesc")}
             </p>
             <p className="text-sm text-muted mb-6">
-              Abbiamo inviato un'email a <strong className="text-foreground">{email}</strong>
+              {t("resetEmailSentTo")} <strong className="text-foreground">{email}</strong>
             </p>
+            {/* In the app the emailed link cannot reopen the native shell, so the
+                code in the same email is the way back in. Offered on web too, as
+                a fallback when a mail client mangles the link. */}
+            <Button
+              variant="primaryGradient"
+              size="lg"
+              className="w-full h-12 mb-3"
+              onClick={() => navigate("/reset-password")}
+            >
+              <Info className="w-5 h-5" />
+              {t("enterCodeInstead")}
+            </Button>
             <Button
               variant="outline"
               size="lg"
@@ -461,6 +441,8 @@ const Auth = () => {
               <Input
                 id="email"
                 type="email"
+                inputMode="email"
+                autoComplete="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="mario@esempio.it"
@@ -469,8 +451,8 @@ const Auth = () => {
               />
             </div>
 
-            <Button 
-              type="submit" 
+            <Button
+              type="submit"
               variant="primaryGradient"
               size="lg"
               className="w-full h-12 text-base"
@@ -516,6 +498,13 @@ const Auth = () => {
           </p>
         </div>
 
+        {mode === "login" && confirmedViaLink && (
+          <div className="mb-6 rounded-xl border border-primary/30 bg-primary/5 p-3 flex gap-2">
+            <CheckCircle className="w-4 h-4 text-primary shrink-0 mt-0.5" />
+            <p className="text-sm text-card-foreground">{t("authEmailConfirmedLogin")}</p>
+          </div>
+        )}
+
         {mode === "register" && (
           <div
             className="mb-6 rounded-xl p-3 flex gap-2"
@@ -542,7 +531,7 @@ const Auth = () => {
             <>
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-2">
-                  <Label htmlFor="firstName">Nome</Label>
+                  <Label htmlFor="firstName">{t("authFirstName")}</Label>
                   <Input
                     id="firstName"
                     type="text"
@@ -555,7 +544,7 @@ const Auth = () => {
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="lastName">Cognome</Label>
+                  <Label htmlFor="lastName">{t("authLastName")}</Label>
                   <Input
                     id="lastName"
                     type="text"
@@ -570,16 +559,17 @@ const Auth = () => {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="birthDate">Data di nascita</Label>
+                <Label htmlFor="birthDate">{t("authBirthDate")}</Label>
                 <Input
                   id="birthDate"
                   type="date"
                   value={birthDate}
                   onChange={(e) => setBirthDate(e.target.value)}
-                  max={new Date().toISOString().split("T")[0]}
+                  max={localISODate()}
+                  autoComplete="bday"
                   className="rounded-xl h-12"
                 />
-                <p className="text-xs text-muted">Devi avere almeno 18 anni.</p>
+                <p className="text-xs text-muted">{t("authMustBeAdultHint")}</p>
               </div>
             </>
           )}
@@ -589,6 +579,8 @@ const Auth = () => {
             <Input
               id="email"
               type="email"
+              inputMode="email"
+              autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="mario@esempio.it"
@@ -601,6 +593,7 @@ const Auth = () => {
             <Input
               id="password"
               type="password"
+              autoComplete={mode === "login" ? "current-password" : "new-password"}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
@@ -614,6 +607,7 @@ const Auth = () => {
               <Input
                 id="confirmPassword"
                 type="password"
+                autoComplete="new-password"
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 placeholder="••••••••"
@@ -622,8 +616,8 @@ const Auth = () => {
             </div>
           )}
 
-          <Button 
-            type="submit" 
+          <Button
+            type="submit"
             variant="primaryGradient"
             size="lg"
             className="w-full h-12 text-base"
@@ -641,22 +635,41 @@ const Auth = () => {
         {mode === "login" && needsConfirmation && (
           <div className="mt-4 rounded-xl border border-primary/30 bg-primary/5 p-4 text-center">
             <p className="text-sm text-card-foreground mb-3">
-              Non hai ricevuto l'email di conferma?
+              {t("notReceivedConfirmation")}
             </p>
+            {/* Native users cannot use the emailed link; the same email carries a code. */}
+            <Button
+              type="button"
+              variant="primaryGradient"
+              size="sm"
+              className="w-full h-10 mb-2"
+              onClick={async () => {
+                const trimmedEmail = email.trim().toLowerCase();
+                if (trimmedEmail) await storageSet(PENDING_SIGNUP_EMAIL_KEY, trimmedEmail);
+                navigate("/confirm-email");
+              }}
+            >
+              <KeyRound className="w-4 h-4" />
+              {t("enterCodeInstead")}
+            </Button>
             <Button
               type="button"
               variant="outline"
               size="sm"
               className="w-full h-10"
               onClick={handleResendConfirmation}
-              disabled={resending}
+              disabled={resending || resendCooldown.active}
             >
               {resending ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
               ) : (
                 <Mail className="w-4 h-4" />
               )}
-              {resending ? "Invio in corso..." : "Reinvia email di conferma"}
+              {resending
+                ? t("authSending")
+                : resendCooldown.active
+                  ? t("resendIn", { seconds: resendCooldown.remaining })
+                  : t("resendConfirmationEmail")}
             </Button>
           </div>
         )}

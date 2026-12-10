@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useEffect } from "react";
+import { uniqueChannel } from "@/lib/realtime";
 
 export interface ConversationListItem {
   id: string;
@@ -169,7 +170,7 @@ export const useConversations = () => {
   useEffect(() => {
     if (!user) return;
     const channel = supabase
-      .channel(`conversations-${user.id}`)
+      .channel(uniqueChannel(`conversations-${user.id}`))
       .on(
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "messages" },
@@ -202,16 +203,30 @@ export const useConversations = () => {
   return { conversations, loading, totalUnread, refetch };
 };
 
+// Adds the user to a conversation unless they are already in it. Session, event
+// and group members are added by the sync_chat_membership triggers (and a new
+// conversation seeds its members), so a blind INSERT would answer 409 on every
+// chat open. Plain INSERT, not upsert: RLS blocks upsert for non-participants.
+const ensureParticipant = async (conversationId: string, userId: string) => {
+  const { data: existing } = await supabase
+    .from("conversation_participants")
+    .select("user_id")
+    .eq("conversation_id", conversationId)
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (existing) return;
+  await supabase.from("conversation_participants").insert({
+    conversation_id: conversationId,
+    user_id: userId,
+  });
+};
+
 // Helper: get or create a conversation for a session
 export const getOrCreateSessionConversation = async (sessionId: string, userId: string): Promise<string> => {
   const { data: existingId } = await supabase.rpc('find_conversation_by_session', { _session_id: sessionId });
 
   if (existingId) {
-    // Use plain INSERT and ignore duplicate errors (RLS blocks upsert for non-participants)
-    await supabase.from("conversation_participants").insert({
-      conversation_id: existingId,
-      user_id: userId,
-    });
+    await ensureParticipant(existingId, userId);
     return existingId;
   }
 
@@ -225,19 +240,13 @@ export const getOrCreateSessionConversation = async (sessionId: string, userId: 
     const { data: retryId } = await supabase.rpc('find_conversation_by_session', { _session_id: sessionId });
 
     if (retryId) {
-      await supabase.from("conversation_participants").insert({
-        conversation_id: retryId,
-        user_id: userId,
-      });
+      await ensureParticipant(retryId, userId);
       return retryId;
     }
     throw new Error("Failed to create session conversation");
   }
 
-  await supabase.from("conversation_participants").insert({
-    conversation_id: convId,
-    user_id: userId,
-  });
+  await ensureParticipant(convId, userId);
 
   return convId;
 };
@@ -247,10 +256,7 @@ export const getOrCreateGroupConversation = async (groupId: string, userId: stri
   const { data: existingId } = await supabase.rpc('find_conversation_by_group', { _group_id: groupId });
 
   if (existingId) {
-    await supabase.from("conversation_participants").insert({
-      conversation_id: existingId,
-      user_id: userId,
-    });
+    await ensureParticipant(existingId, userId);
     return existingId;
   }
 
@@ -264,19 +270,13 @@ export const getOrCreateGroupConversation = async (groupId: string, userId: stri
     const { data: retryId } = await supabase.rpc('find_conversation_by_group', { _group_id: groupId });
 
     if (retryId) {
-      await supabase.from("conversation_participants").insert({
-        conversation_id: retryId,
-        user_id: userId,
-      });
+      await ensureParticipant(retryId, userId);
       return retryId;
     }
     throw new Error("Failed to create group conversation");
   }
 
-  await supabase.from("conversation_participants").insert({
-    conversation_id: convId,
-    user_id: userId,
-  });
+  await ensureParticipant(convId, userId);
 
   return convId;
 };
@@ -332,10 +332,7 @@ export const getOrCreateEventConversation = async (eventId: string, userId: stri
   const { data: existingId } = await supabase.rpc('find_conversation_by_event', { _event_id: eventId });
 
   if (existingId) {
-    await supabase.from("conversation_participants").insert({
-      conversation_id: existingId,
-      user_id: userId,
-    });
+    await ensureParticipant(existingId, userId);
     return existingId;
   }
 
@@ -349,19 +346,13 @@ export const getOrCreateEventConversation = async (eventId: string, userId: stri
     const { data: retryId } = await supabase.rpc('find_conversation_by_event', { _event_id: eventId });
 
     if (retryId) {
-      await supabase.from("conversation_participants").insert({
-        conversation_id: retryId,
-        user_id: userId,
-      });
+      await ensureParticipant(retryId, userId);
       return retryId;
     }
     throw new Error("Failed to create event conversation");
   }
 
-  await supabase.from("conversation_participants").insert({
-    conversation_id: convId,
-    user_id: userId,
-  });
+  await ensureParticipant(convId, userId);
 
   return convId;
 };

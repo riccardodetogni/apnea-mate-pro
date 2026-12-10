@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import type { NotificationType, NotificationMetadata } from "@/lib/notifications";
+import { uniqueChannel } from "@/lib/realtime";
 
 export interface Notification {
   id: string;
@@ -43,15 +44,22 @@ export const useNotifications = () => {
     if (!user) return;
 
     const channel = supabase
-      .channel("notifications-realtime")
+      .channel(uniqueChannel("notifications-realtime"))
       .on(
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "notifications", filter: `user_id=eq.${user.id}` },
         (payload) => {
           const newNotification = payload.new as Notification;
-          queryClient.setQueryData(["notifications", user.id], (old: Notification[] | undefined) =>
-            old ? [newNotification, ...old] : [newNotification]
-          );
+          // The bell and the drawer each mount this hook and each get the
+          // INSERT: without the id check every notification was added twice
+          // (double unread count, list out of order).
+          queryClient.setQueryData(["notifications", user.id], (old: Notification[] | undefined) => {
+            const list = old ?? [];
+            if (list.some((n) => n.id === newNotification.id)) return list;
+            return [newNotification, ...list].sort(
+              (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
+            );
+          });
         }
       )
       .on(

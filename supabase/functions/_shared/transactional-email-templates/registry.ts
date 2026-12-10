@@ -28,6 +28,27 @@ import { template as eventJoinRequest } from './event-join-request.tsx'
 import { template as eventRequestApproved } from './event-request-approved.tsx'
 import { template as eventRequestRejected } from './event-request-rejected.tsx'
 import { template as chatUnreadMessages } from './chat-unread-messages.tsx'
+import { template as SessionJoinRequestEn } from './session-join-request-en.tsx'
+import { template as SessionRequestApprovedEn } from './session-request-approved-en.tsx'
+import { template as SessionRequestRejectedEn } from './session-request-rejected-en.tsx'
+import { template as CertificationApprovedEn } from './certification-approved-en.tsx'
+import { template as CertificationRejectedEn } from './certification-rejected-en.tsx'
+import { template as GroupRequestReceivedEn } from './group-request-received-en.tsx'
+import { template as GroupRequestApprovedEn } from './group-request-approved-en.tsx'
+import { template as GroupRequestRejectedEn } from './group-request-rejected-en.tsx'
+import { template as CourseJoinRequestEn } from './course-join-request-en.tsx'
+import { template as CourseRequestApprovedEn } from './course-request-approved-en.tsx'
+import { template as CourseRequestRejectedEn } from './course-request-rejected-en.tsx'
+import { template as EventJoinRequestEn } from './event-join-request-en.tsx'
+import { template as EventRequestApprovedEn } from './event-request-approved-en.tsx'
+import { template as EventRequestRejectedEn } from './event-request-rejected-en.tsx'
+import { template as ChatUnreadMessagesEn } from './chat-unread-messages-en.tsx'
+import { template as groupActivityPublished } from './group-activity-published.tsx'
+import { template as GroupActivityPublishedEn } from './group-activity-published-en.tsx'
+import { template as activityRescheduled } from './activity-rescheduled.tsx'
+import { template as activityRescheduledEn } from './activity-rescheduled-en.tsx'
+import { template as activityCancelled } from './activity-cancelled.tsx'
+import { template as activityCancelledEn } from './activity-cancelled-en.tsx'
 
 export const TEMPLATES: Record<string, TemplateEntry> = {
   'waitlist-confirmation': waitlistConfirmation,
@@ -50,4 +71,25 @@ export const TEMPLATES: Record<string, TemplateEntry> = {
   'event-request-approved': eventRequestApproved,
   'event-request-rejected': eventRequestRejected,
   'chat-unread-messages': chatUnreadMessages,
+  'session-join-request-en': SessionJoinRequestEn,
+  'session-request-approved-en': SessionRequestApprovedEn,
+  'session-request-rejected-en': SessionRequestRejectedEn,
+  'certification-approved-en': CertificationApprovedEn,
+  'certification-rejected-en': CertificationRejectedEn,
+  'group-request-received-en': GroupRequestReceivedEn,
+  'group-request-approved-en': GroupRequestApprovedEn,
+  'group-request-rejected-en': GroupRequestRejectedEn,
+  'course-join-request-en': CourseJoinRequestEn,
+  'course-request-approved-en': CourseRequestApprovedEn,
+  'course-request-rejected-en': CourseRequestRejectedEn,
+  'event-join-request-en': EventJoinRequestEn,
+  'event-request-approved-en': EventRequestApprovedEn,
+  'event-request-rejected-en': EventRequestRejectedEn,
+  'chat-unread-messages-en': ChatUnreadMessagesEn,
+  'group-activity-published': groupActivityPublished,
+  'group-activity-published-en': GroupActivityPublishedEn,
+  'activity-rescheduled': activityRescheduled,
+  'activity-rescheduled-en': activityRescheduledEn,
+  'activity-cancelled': activityCancelled,
+  'activity-cancelled-en': activityCancelledEn,
 }

@@ -2,6 +2,7 @@ import { useEffect, useState, FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { z } from "zod";
 import { supabase } from "@/integrations/supabase/client";
+import { resolvePostAuthRoute } from "@/lib/ensureProfile";
 import { useAuth } from "@/contexts/AuthContext";
 import { Logo } from "@/components/brand/Logo";
 import { Input } from "@/components/ui/input";
@@ -91,14 +92,10 @@ const ComingSoon = () => {
     if (!user) return;
     setRoutingAuthed(true);
     (async () => {
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("name, location")
-        .eq("user_id", user.id)
-        .single();
-      navigate(profile?.location ? "/community" : "/onboarding", { replace: true });
+      navigate(await resolvePostAuthRoute(user.id), { replace: true });
     })();
   }, [user, navigate]);
+
 
   if (loading || routingAuthed) {
     return (
@@ -130,12 +127,8 @@ const ComingSoon = () => {
     }
     // Fire-and-forget confirmation email — never block UX on it.
     supabase.functions
-      .invoke("send-transactional-email", {
-        body: {
-          templateName: `waitlist-confirmation-${language}`,
-          recipientEmail: normalizedEmail,
-          idempotencyKey: `waitlist-${normalizedEmail}`,
-        },
+      .invoke("send-waitlist-confirmation", {
+        body: { email: normalizedEmail },
       })
       .catch((err) => console.warn("waitlist email send failed", err));
     setEmail("");

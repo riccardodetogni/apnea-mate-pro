@@ -10,9 +10,11 @@ interface Props {
   signatureMethod?: string | null;
   /** The viewer manages the register this log came from: no point asking someone else. */
   selfManaged?: boolean;
+  /** Name of whoever signed, from the signature row: the fallback when instructor_label is blank. */
+  signerName?: string | null;
 }
 
-export const VerificationBanner = ({ log, onRequestSignature, signatureMethod, selfManaged }: Props) => {
+export const VerificationBanner = ({ log, onRequestSignature, signatureMethod, selfManaged, signerName }: Props) => {
   const state = getBadgeState(log);
 
 
@@ -30,7 +32,7 @@ export const VerificationBanner = ({ log, onRequestSignature, signatureMethod, s
           <div className="text-[hsl(var(--success-foreground))]/85 text-xs mt-0.5">
             {isAutofirma
               ? t("verAutofirmaDesc")
-              : (<>{t("verSignedByPrefix")} <strong>{log.instructor_label ?? t("rqDefaultInstructor")}</strong>{log.center_label ? <> · {log.center_label}</> : null}</>)}
+              : (<>{t("verSignedByPrefix")} <strong>{log.instructor_label?.trim() || signerName?.trim() || t("rqDefaultInstructor")}</strong>{log.center_label ? <> · {log.center_label}</> : null}</>)}
           </div>
         </div>
       </div>

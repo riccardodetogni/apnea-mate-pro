@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { BottomNav } from "@/components/layout/BottomNav";
 import SpotFiltersSheet, { SpotFilters } from "@/components/spots/SpotFiltersSheet";
@@ -8,14 +8,23 @@ import { useSpotFavorites } from "@/hooks/useSpotFavorites";
 import { useEvents } from "@/hooks/useEvents";
 import { useCourses } from "@/hooks/useCourses";
 import { useAuth } from "@/contexts/AuthContext";
-import { Loader2, Search, SlidersHorizontal, Heart, Plus, Calendar, GraduationCap, MapPin } from "lucide-react";
+import { Loader2, Search, SlidersHorizontal, Heart, Plus, X } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import SpotMap, { SelectedMapItem } from "@/components/spots/SpotMap";
+import { localISODate } from "@/lib/format";
 
-type QuickFilterType = "all" | "favorites";
-type Category = "spots" | "events" | "courses";
+/**
+ * One choice of what the map shows. It used to be two rows of look-alike chips
+ * mixed together ("All/Favourites" single choice + "Spot/Events/Courses"
+ * toggles, four of them green at start), and "Favourites" left events and
+ * courses on the map, so it looked like it did nothing.
+ */
+type MapView = "all" | "spots" | "events" | "courses" | "favorites";
+
+// Remembered for the app session, like the map position (SpotMap lastView).
+let lastMapView: MapView = "all";
 
 const initialFilters: SpotFilters = {
   activities: [],
@@ -24,12 +33,14 @@ const initialFilters: SpotFilters = {
   dateTo: undefined,
 };
 
-const filterOptions: { id: QuickFilterType; label: string; icon?: React.ReactNode }[] = [
-  { id: "all", label: "filterAll" },
+// Text-only chips (plus the heart) so all five fit on a phone without scrolling.
+const VIEW_OPTIONS: { id: MapView; label: Parameters<typeof t>[0]; icon?: React.ReactNode }[] = [
+  { id: "all", label: "mapViewAll" },
+  { id: "spots", label: "navSpot" },
+  { id: "events", label: "mapEvents" },
+  { id: "courses", label: "mapCourses" },
   { id: "favorites", label: "filterFavorites", icon: <Heart className="w-3.5 h-3.5" /> },
 ];
-
-const ALL_CATEGORIES: Category[] = ["spots", "events", "courses"];
 
 // Normalize a string for accent-insensitive matching.
 function norm(s: string | null | undefined): string {
@@ -107,6 +118,20 @@ function spotMatchesFilters(
 const hasActiveFilters = (f: SpotFilters) =>
   f.activities.length > 0 || f.levels.length > 0 || !!f.dateFrom || !!f.dateTo;
 
+/** Activity and level describe sessions: events and courses can't match them. */
+const hasSessionOnlyFilters = (f: SpotFilters) => f.activities.length > 0 || f.levels.length > 0;
+
+const activeFilterCount = (f: SpotFilters) =>
+  f.activities.length + f.levels.length + (f.dateFrom || f.dateTo ? 1 : 0);
+
+/** Multi-day events/courses match when their [start, end] overlaps the chosen dates. */
+function datesOverlap(start: string, end: string | null | undefined, f: SpotFilters): boolean {
+  const from = f.dateFrom ? localISODate(new Date(f.dateFrom)) : null;
+  const to = f.dateTo ? localISODate(new Date(f.dateTo)) : null;
+  const last = end || start;
+  return (!from || last >= from) && (!to || start <= to);
+}
+
 const Spots = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -125,32 +150,38 @@ const Spots = () => {
 
   const [selected, setSelected] = useState<SelectedMapItem | undefined>();
   const [searchQuery, setSearchQuery] = useState("");
-  const [quickFilter, setQuickFilter] = useState<QuickFilterType>("all");
+  // The settled query: the map zooms to the results once typing pauses.
+  const [settledQuery, setSettledQuery] = useState("");
+  useEffect(() => {
+    const id = setTimeout(() => setSettledQuery(searchQuery.trim()), 500);
+    return () => clearTimeout(id);
+  }, [searchQuery]);
+  const [view, setView] = useState<MapView>(lastMapView);
   const [showFiltersSheet, setShowFiltersSheet] = useState(false);
   const [advancedFilters, setAdvancedFilters] = useState<SpotFilters>(initialFilters);
-  const [categories, setCategories] = useState<Set<Category>>(
-    () => new Set(ALL_CATEGORIES),
-  );
 
-  const toggleCategory = useCallback((cat: Category) => {
-    setCategories((prev) => {
-      const next = new Set(prev);
-      if (next.has(cat)) next.delete(cat);
-      else next.add(cat);
-      return next;
-    });
-    setSelected(undefined);
-  }, []);
+  const showSpots = view === "all" || view === "spots" || view === "favorites";
+  const showEvents = view === "all" || view === "events";
+  const showCourses = view === "all" || view === "courses";
 
-  const showSpots = categories.has("spots");
-  const showEvents = categories.has("events");
-  const showCourses = categories.has("courses");
+  // Zoom the map to whatever is left after any change of view, filters or search.
+  // Before, only a search moved the map, so filtered pins were often off screen.
+  const filterSignature = JSON.stringify([view, advancedFilters, settledQuery]);
+  const [fitNonce, setFitNonce] = useState(0);
+  const firstSignatureRef = useRef(true);
+  useEffect(() => {
+    if (firstSignatureRef.current) {
+      firstSignatureRef.current = false;
+      return;
+    }
+    setFitNonce((n) => n + 1);
+  }, [filterSignature]);
 
   const filteredSpots = useMemo(() => {
     if (!showSpots) return [];
     let result = spots;
 
-    if (quickFilter === "favorites") {
+    if (view === "favorites") {
       result = result.filter((spot) => favoriteIds.includes(spot.id));
     }
 
@@ -167,23 +198,26 @@ const Spots = () => {
     }
 
     return result;
-  }, [spots, showSpots, quickFilter, advancedFilters, searchQuery, favoriteIds, spotSessions]);
+  }, [spots, showSpots, view, advancedFilters, searchQuery, favoriteIds, spotSessions]);
 
+  // The filters sheet used to change spots only, leaving every event and course pinned.
   const filteredEvents = useMemo(() => {
-    if (!showEvents) return [];
-    if (!searchQuery.trim()) return events;
-    return events.filter((e) =>
-      matchesQuery(searchQuery, e.title, e.location, e.description),
+    if (!showEvents || hasSessionOnlyFilters(advancedFilters)) return [];
+    return events.filter(
+      (e) =>
+        datesOverlap(e.start_date, e.end_date, advancedFilters) &&
+        matchesQuery(searchQuery, e.title, e.location, e.description),
     );
-  }, [events, showEvents, searchQuery]);
+  }, [events, showEvents, advancedFilters, searchQuery]);
 
   const filteredCourses = useMemo(() => {
-    if (!showCourses) return [];
-    if (!searchQuery.trim()) return courses;
-    return courses.filter((c) =>
-      matchesQuery(searchQuery, c.title, c.location, c.description),
+    if (!showCourses || hasSessionOnlyFilters(advancedFilters)) return [];
+    return courses.filter(
+      (c) =>
+        datesOverlap(c.start_date, c.end_date, advancedFilters) &&
+        matchesQuery(searchQuery, c.title, c.location, c.description),
     );
-  }, [courses, showCourses, searchQuery]);
+  }, [courses, showCourses, advancedFilters, searchQuery]);
 
   const currentSpot = useMemo(() => {
     if (selected?.type !== "spot") return undefined;
@@ -208,13 +242,23 @@ const Spots = () => {
     setSelected(undefined);
   }, []);
 
-  const handleQuickFilterChange = useCallback((filter: QuickFilterType) => {
-    setQuickFilter(filter);
+  const handleViewChange = useCallback((next: MapView) => {
+    lastMapView = next;
+    setView(next);
     setSelected(undefined);
   }, []);
 
   const handleResetFilters = useCallback(() => {
     setAdvancedFilters(initialFilters);
+    setSelected(undefined);
+  }, []);
+
+  const handleShowEverything = useCallback(() => {
+    lastMapView = "all";
+    setView("all");
+    setAdvancedFilters(initialFilters);
+    setSearchQuery("");
+    setSelected(undefined);
   }, []);
 
   const handleApplyFilters = useCallback(() => {
@@ -223,13 +267,13 @@ const Spots = () => {
 
   const handleToggleFavorite = useCallback(() => {
     if (!user) {
-      toast.error("Accedi per salvare i preferiti");
+      toast.error(t("mapFavoritesLogin"));
       return;
     }
     if (currentSpot) {
+      const wasFavorite = isFavorite(currentSpot.id);
       toggleFavorite(currentSpot.id);
-      const isFav = isFavorite(currentSpot.id);
-      toast.success(isFav ? "Rimosso dai preferiti" : "Aggiunto ai preferiti");
+      toast.success(wasFavorite ? t("mapFavoriteRemoved") : t("mapFavoriteAdded"));
     }
   }, [currentSpot, user, toggleFavorite, isFavorite]);
 
@@ -248,6 +292,15 @@ const Spots = () => {
         .map((c) => ({ id: c.id, latitude: Number(c.latitude), longitude: Number(c.longitude), title: c.title })),
     [filteredCourses],
   );
+
+  const visibleCount =
+    filteredSpots.filter((s) => s.latitude != null && s.longitude != null).length +
+    eventPoints.length +
+    coursePoints.length;
+  const filtersActive = hasActiveFilters(advancedFilters);
+  const filterCount = activeFilterCount(advancedFilters);
+  const emptyMessage =
+    view === "favorites" && favoriteIds.length === 0 ? t("mapNoFavorites") : t("mapNoResults");
 
   if (loading) {
     return (
@@ -282,9 +335,10 @@ const Spots = () => {
           className="h-full w-full"
           events={eventPoints}
           courses={coursePoints}
+          fitKey={fitNonce ? String(fitNonce) : undefined}
         />
 
-        <div className="absolute top-0 left-0 right-0 z-[1000] p-4 pt-[max(1rem,env(safe-area-inset-top))] pointer-events-none">
+        <div className="absolute top-0 left-0 right-0 z-20 p-4 pt-[max(1rem,env(safe-area-inset-top))] pointer-events-none">
           <div className="pointer-events-auto max-w-[430px] mx-auto space-y-2">
             <div className="flex gap-2">
               <div className="flex-1 relative">
@@ -299,85 +353,93 @@ const Spots = () => {
               </div>
               <button
                 onClick={() => setShowFiltersSheet(true)}
-                className="relative w-11 h-11 rounded-full bg-white/90 backdrop-blur-md border shadow-sm flex items-center justify-center hover:bg-white transition-colors"
+                aria-label={t("mapFiltersButton")}
+                className={`relative w-11 h-11 rounded-full backdrop-blur-md border shadow-sm flex items-center justify-center transition-colors ${
+                  filtersActive ? "bg-primary text-primary-foreground border-primary" : "bg-white/90 text-foreground hover:bg-white"
+                }`}
               >
-                <SlidersHorizontal className="w-4 h-4 text-foreground" />
-                {hasActiveFilters(advancedFilters) && (
-                  <span className="absolute top-1 right-1 w-2.5 h-2.5 bg-primary rounded-full" />
+                <SlidersHorizontal className="w-4 h-4" />
+                {filterCount > 0 && (
+                  <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-foreground text-background text-[10px] font-semibold flex items-center justify-center">
+                    {filterCount}
+                  </span>
                 )}
               </button>
             </div>
 
-            <div className="flex gap-2 overflow-x-auto scrollbar-hide pb-1">
-              {filterOptions.map((filter) => {
-                const isActive = quickFilter === filter.id;
+            <div
+              role="radiogroup"
+              aria-label={t("mapViewLabel")}
+              className="flex gap-1.5 overflow-x-auto scrollbar-hide pb-1"
+            >
+              {VIEW_OPTIONS.map((option) => {
+                const isActive = view === option.id;
                 return (
                   <button
-                    key={filter.id}
-                    onClick={() => handleQuickFilterChange(filter.id)}
+                    key={option.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={isActive}
+                    onClick={() => handleViewChange(option.id)}
                     className={`
-                      flex items-center gap-1.5 px-3.5 py-2 rounded-full text-sm whitespace-nowrap transition-colors shadow-sm
+                      flex shrink-0 items-center gap-1 px-3 py-2 rounded-full text-sm whitespace-nowrap transition-colors shadow-sm
                       ${isActive
                         ? "bg-primary text-primary-foreground"
                         : "bg-white/90 backdrop-blur-md border text-foreground hover:bg-white"
                       }
                     `}
                   >
-                    {filter.icon}
-                    {t(filter.label as any)}
+                    {option.icon}
+                    {t(option.label)}
                   </button>
                 );
               })}
-              <button
-                onClick={() => toggleCategory("spots")}
-                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-full text-sm whitespace-nowrap transition-colors shadow-sm ${
-                  showSpots
-                    ? "bg-primary text-primary-foreground"
-                    : "bg-white/90 backdrop-blur-md border text-foreground hover:bg-white"
-                }`}
-              >
-                <MapPin className="w-3.5 h-3.5" />
-                Spot
-              </button>
-              <button
-                onClick={() => toggleCategory("events")}
-                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-full text-sm whitespace-nowrap transition-colors shadow-sm ${
-                  showEvents
-                    ? "bg-primary text-primary-foreground"
-                    : "bg-white/90 backdrop-blur-md border text-foreground hover:bg-white"
-                }`}
-              >
-                <Calendar className="w-3.5 h-3.5" />
-                Eventi
-              </button>
-              <button
-                onClick={() => toggleCategory("courses")}
-                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-full text-sm whitespace-nowrap transition-colors shadow-sm ${
-                  showCourses
-                    ? "bg-primary text-primary-foreground"
-                    : "bg-white/90 backdrop-blur-md border text-foreground hover:bg-white"
-                }`}
-              >
-                <GraduationCap className="w-3.5 h-3.5" />
-                Corsi
-              </button>
+              {filtersActive && (
+                <button
+                  type="button"
+                  onClick={handleResetFilters}
+                  className="flex items-center gap-1 px-3 py-2 rounded-full text-sm whitespace-nowrap shadow-sm bg-foreground text-background"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  {t("mapClearFilters")}
+                </button>
+              )}
             </div>
+
+            {visibleCount === 0 && (
+              <div className="flex items-center gap-3 rounded-2xl bg-white/95 backdrop-blur-md border shadow-sm px-3.5 py-2.5 text-sm text-foreground">
+                <span className="flex-1 min-w-0">{emptyMessage}</span>
+                {(view !== "all" || filtersActive || searchQuery.trim()) && (
+                  <button
+                    type="button"
+                    onClick={handleShowEverything}
+                    className="shrink-0 text-primary font-medium"
+                  >
+                    {t("mapShowEverything")}
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         </div>
 
         {(showSpots || showEvents || showCourses) && (
           <div
-            className="absolute left-3 z-[1000] pointer-events-none bg-background/85 backdrop-blur-md border rounded-lg px-2.5 py-1.5 shadow-sm text-[11px] space-y-0.5"
+            className="hide-on-keyboard absolute left-3 z-10 pointer-events-none bg-background/85 backdrop-blur-md border rounded-lg px-2.5 py-1.5 shadow-sm text-[11px] space-y-0.5"
             style={{ bottom: "calc(env(safe-area-inset-bottom) + 5.5rem)" }}
           >
             {showSpots && (
-              <div className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full" style={{ background: "hsl(200, 80%, 50%)" }} />Spot</div>
+              <>
+                {/* SpotMap colours a spot blue only when it has upcoming sessions. */}
+                <div className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full" style={{ background: "hsl(200, 80%, 50%)" }} />{t("mapSpotWithSessions")}</div>
+                <div className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full" style={{ background: "hsl(0, 0%, 60%)" }} />{t("navSpot")}</div>
+              </>
             )}
             {showEvents && (
-              <div className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full" style={{ background: "hsl(270, 70%, 55%)" }} />Eventi</div>
+              <div className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full" style={{ background: "hsl(270, 70%, 55%)" }} />{t("mapEvents")}</div>
             )}
             {showCourses && (
-              <div className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full" style={{ background: "hsl(30, 90%, 55%)" }} />Corsi</div>
+              <div className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full" style={{ background: "hsl(30, 90%, 55%)" }} />{t("mapCourses")}</div>
             )}
           </div>
         )}
@@ -385,7 +447,7 @@ const Spots = () => {
         {user && (
           <button
             onClick={() => navigate("/spots/new")}
-            className="absolute right-4 z-[1000] w-14 h-14 rounded-full bg-primary text-primary-foreground shadow-lg flex items-center justify-center hover:opacity-90 transition-opacity"
+            className="hide-on-keyboard absolute right-4 z-30 w-14 h-14 rounded-full bg-primary text-primary-foreground shadow-lg flex items-center justify-center hover:opacity-90 transition-opacity"
             style={{ bottom: "calc(env(safe-area-inset-bottom) + 5.5rem)" }}
             aria-label={t("addSpot")}
           >
@@ -427,6 +489,7 @@ const Spots = () => {
         onFiltersChange={setAdvancedFilters}
         onReset={handleResetFilters}
         onApply={handleApplyFilters}
+        resultCount={visibleCount}
       />
     </div>
   );

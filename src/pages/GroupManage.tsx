@@ -36,6 +36,8 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { AvatarUpload } from "@/components/ui/AvatarUpload";
+import { LocationAutocomplete } from "@/components/ui/LocationAutocomplete";
+import { LocationPickerField } from "@/components/spots/LocationPicker";
 
 const GroupManage = () => {
   const { id } = useParams<{ id: string }>();
@@ -60,12 +62,13 @@ const GroupManage = () => {
   const [groupDescription, setGroupDescription] = useState(group?.description || "");
   const [groupAvatarUrl, setGroupAvatarUrl] = useState(group?.avatar_url || null);
   const [groupLocation, setGroupLocation] = useState(group?.location || "");
+  const [groupLatitude, setGroupLatitude] = useState<number | null>(group?.latitude ?? null);
+  const [groupLongitude, setGroupLongitude] = useState<number | null>(group?.longitude ?? null);
   const [groupType, setGroupType] = useState<"community" | "school" | "diving_center">(
     (group?.group_type as any) || "community"
   );
   const [requiresApproval, setRequiresApproval] = useState<boolean>(group?.requires_approval || false);
   const [savingSettings, setSavingSettings] = useState(false);
-  const [requestingVerification, setRequestingVerification] = useState(false);
 
   // Sync group settings when loaded
   useEffect(() => {
@@ -74,6 +77,8 @@ const GroupManage = () => {
       setGroupDescription(group.description || "");
       setGroupAvatarUrl(group.avatar_url);
       setGroupLocation(group.location || "");
+      setGroupLatitude(group.latitude ?? null);
+      setGroupLongitude(group.longitude ?? null);
       setGroupType((group.group_type as any) || "community");
       setRequiresApproval(!!group.requires_approval);
     }
@@ -97,6 +102,8 @@ const GroupManage = () => {
       name: groupName.trim(),
       description: groupDescription.trim() || null,
       location: groupLocation.trim(),
+      latitude: groupLatitude,
+      longitude: groupLongitude,
       group_type: groupType,
       requires_approval: requiresApproval,
     });
@@ -107,45 +114,6 @@ const GroupManage = () => {
     } else {
       toast({ title: t("settingsSaved") });
     }
-  };
-
-  const handleRequestVerification = async () => {
-    if (!id || !group) return;
-    setRequestingVerification(true);
-
-    const { error: updateError } = await supabase
-      .from("groups")
-      .update({ verification_requested: true } as any)
-      .eq("id", id);
-
-    if (updateError) {
-      toast({ title: t("error"), description: updateError.message, variant: "destructive" });
-      setRequestingVerification(false);
-      return;
-    }
-
-    // Notify all admins
-    const { data: adminRoles } = await supabase
-      .from("user_roles")
-      .select("user_id")
-      .eq("role", "admin");
-
-    if (adminRoles) {
-      for (const admin of adminRoles) {
-        await createNotification({
-          userId: admin.user_id,
-          type: "group_verification_request" as any,
-          title: t("requestVerification"),
-          message: `${group.name}`,
-          metadata: { group_id: id, group_name: group.name },
-        });
-      }
-    }
-
-    toast({ title: t("verificationRequested"), description: t("verificationRequestSent") });
-    setRequestingVerification(false);
-    // Refresh group data
-    refetch();
   };
 
   const handleApprove = async (userId: string) => {
@@ -209,6 +177,8 @@ const GroupManage = () => {
         metadata: {
           group_id: group!.id,
           group_name: group!.name,
+          // There is no group_request_rejected type; this tells the reader apart.
+          notice: "rejected",
         },
       });
 
@@ -337,7 +307,7 @@ const GroupManage = () => {
         {showActions && !isCurrentUser && !isCreator && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon" disabled={isProcessing}>
+              <Button aria-label={t("moreActions")} variant="ghost" size="icon" disabled={isProcessing}>
                 {isProcessing ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
                 ) : (
@@ -403,7 +373,7 @@ const GroupManage = () => {
         </div>
 
         <div className="flex gap-2">
-          <Button 
+          <Button aria-label={t("reject")} 
             size="icon" 
             variant="outline"
             className="h-8 w-8 border-destructive/50 text-destructive hover:bg-destructive/10"
@@ -412,7 +382,7 @@ const GroupManage = () => {
           >
             {isProcessing ? <Loader2 className="w-4 h-4 animate-spin" /> : <X className="w-4 h-4" />}
           </Button>
-          <Button 
+          <Button aria-label={t("approve")} 
             size="icon" 
             className="h-8 w-8"
             onClick={() => handleApprove(member.user_id)}
@@ -428,8 +398,8 @@ const GroupManage = () => {
   return (
     <div className="min-h-screen pb-6" style={{ background: "hsl(222 47% 6%)" }}>
       {/* Header */}
-      <header className="sticky top-0 backdrop-blur-sm border-b border-white/10 px-4 py-3 flex items-center gap-3 z-10" style={{ background: "hsl(222 47% 6% / 0.85)" }}>
-        <button 
+      <header className="sticky top-0 backdrop-blur-sm border-b border-white/10 px-4 pb-3 flex items-center gap-3 z-10 safe-area-top" style={{ background: "hsl(222 47% 6% / 0.85)" }}>
+        <button aria-label={t("back")} 
           onClick={() => navigate(`/groups/${id}`)} 
           className="w-10 h-10 rounded-full bg-white/90 backdrop-blur-sm border border-border flex items-center justify-center"
         >
@@ -459,7 +429,7 @@ const GroupManage = () => {
               value="members"
               className="text-white/90 font-medium data-[state=active]:bg-white data-[state=active]:text-foreground data-[state=active]:shadow-md"
             >
-              {t("members")} ({approvedMembers.length})
+              {t("membersTab")} ({approvedMembers.length})
             </TabsTrigger>
             <TabsTrigger
               value="settings"
@@ -543,12 +513,33 @@ const GroupManage = () => {
               {/* Location */}
               <div className="space-y-2 mb-4">
                 <Label htmlFor="groupLoc" className="text-card-foreground">{t("groupMainZone")}</Label>
-                <Input
+                <LocationAutocomplete
                   id="groupLoc"
+                  allowFreeText
                   value={groupLocation}
-                  onChange={(e) => setGroupLocation(e.target.value)}
+                  onChange={setGroupLocation}
+                  onCoordinatesChange={(lat, lng) => {
+                    setGroupLatitude(lat);
+                    setGroupLongitude(lng);
+                  }}
                   placeholder={t("groupLocationPlaceholder")}
                 />
+                {/* Light panel: the picker's text uses the page colours, not the card's. */}
+                <div className="rounded-xl bg-background">
+                  <LocationPickerField
+                    latitude={groupLatitude}
+                    longitude={groupLongitude}
+                    reverseGeocode
+                    defaultOpen={group?.latitude == null || group?.longitude == null}
+                    title={t("groupLocationPinTitle")}
+                    hint={t("groupLocationHint")}
+                    onChange={(lat, lng, label) => {
+                      setGroupLatitude(lat);
+                      setGroupLongitude(lng);
+                      if (label && !groupLocation.trim()) setGroupLocation(label);
+                    }}
+                  />
+                </div>
               </div>
 
               {/* Group Type */}
@@ -617,27 +608,6 @@ const GroupManage = () => {
                 )}
                 {t("saveSettings")}
               </Button>
-
-              {/* Request Verification for school groups */}
-              {group?.group_type === 'school' && !group?.verified && (
-                <div className="mt-4 pt-4 border-t border-white/10">
-                  <Button
-                    variant="outline"
-                    className="w-full gap-2 bg-white/10 text-card-foreground border-white/20 hover:bg-white/15"
-                    disabled={group?.verification_requested || requestingVerification}
-                    onClick={handleRequestVerification}
-                  >
-                    {requestingVerification ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : group?.verification_requested ? (
-                      <Check className="w-4 h-4" />
-                    ) : (
-                      <BadgeCheck className="w-4 h-4" />
-                    )}
-                    {group?.verification_requested ? t("verificationRequested") : t("requestVerification")}
-                  </Button>
-                </div>
-              )}
             </div>
           </TabsContent>
         </Tabs>

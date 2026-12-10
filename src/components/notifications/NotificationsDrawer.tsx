@@ -1,4 +1,5 @@
 import { useNavigate } from "react-router-dom";
+import { notificationRoute } from "@/lib/notificationRoute";
 import { Bell, CheckCheck, Trash2 } from "lucide-react";
 import {
   Drawer,
@@ -41,32 +42,8 @@ export const NotificationsDrawer = ({ open, onOpenChange }: NotificationsDrawerP
     // Close drawer
     onOpenChange(false);
 
-    // Navigate based on type and metadata
-    const { metadata, type } = notification;
-
-    if (
-      type === "signature_request" ||
-      type === "signature_reminder" ||
-      type === "dive_log_signed" ||
-      type === "dive_log_created" ||
-      type === "register_closed"
-    ) {
-      if (metadata.dive_log_id) navigate(`/logbook/${metadata.dive_log_id}`);
-      else navigate("/logbook");
-
-    } else if (type === "group_verification_request") {
-      navigate("/admin");
-    } else if (type.startsWith("session_") && metadata.session_id) {
-      navigate(`/sessions/${metadata.session_id}`);
-    } else if (type.startsWith("group_") && metadata.group_id) {
-      navigate(`/groups/${metadata.group_id}`);
-    } else if (type.startsWith("course_") && metadata.course_id) {
-      navigate(`/courses/${metadata.course_id}`);
-    } else if (type.startsWith("event_") && metadata.event_id) {
-      navigate(`/events/${metadata.event_id}`);
-    } else if (type === "new_follower" && metadata.user_id) {
-      navigate(`/users/${metadata.user_id}`);
-    }
+    // Shared with push notification taps — see src/lib/notificationRoute.ts
+    navigate(notificationRoute(notification.type, notification.metadata));
   };
 
   const handleClearAll = async () => {
@@ -102,7 +79,7 @@ export const NotificationsDrawer = ({ open, onOpenChange }: NotificationsDrawerP
               {notifications.length > 0 && (
                 <AlertDialog>
                   <AlertDialogTrigger asChild>
-                    <Button
+                    <Button aria-label={t("delete")}
                       variant="ghost"
                       size="sm"
                       className="text-xs text-destructive hover:text-destructive"
@@ -112,15 +89,15 @@ export const NotificationsDrawer = ({ open, onOpenChange }: NotificationsDrawerP
                   </AlertDialogTrigger>
                   <AlertDialogContent>
                     <AlertDialogHeader>
-                      <AlertDialogTitle>Elimina tutte le notifiche</AlertDialogTitle>
+                      <AlertDialogTitle>{t("notificationsDeleteAllTitle")}</AlertDialogTitle>
                       <AlertDialogDescription>
-                        Vuoi eliminare tutte le notifiche? Questa azione non può essere annullata.
+                        {t("notificationsDeleteAllDesc")}
                       </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
-                      <AlertDialogCancel>Annulla</AlertDialogCancel>
+                      <AlertDialogCancel>{t("cancel")}</AlertDialogCancel>
                       <AlertDialogAction onClick={handleClearAll} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
-                        Elimina tutto
+                        {t("deleteAll")}
                       </AlertDialogAction>
                     </AlertDialogFooter>
                   </AlertDialogContent>

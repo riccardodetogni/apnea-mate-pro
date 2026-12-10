@@ -2,7 +2,7 @@ import { useNavigate } from "react-router-dom";
 import { t } from "@/lib/i18n";
 import { Calendar, Users, ChevronRight } from "lucide-react";
 import { format } from "date-fns";
-import { it } from "date-fns/locale";
+import { dateFnsLocale } from "@/lib/dateLocale";
 
 interface Session {
   id: string;
@@ -26,7 +26,7 @@ export const GroupSessionsList = ({ sessions, groupId }: GroupSessionsListProps)
   if (sessions.length === 0) {
     return (
       <div className="p-4 rounded-xl bg-muted/20 text-center">
-        <p className="text-sm text-muted">{t("noMoreSessions")}</p>
+        <p className="text-sm text-muted">{t("groupNoUpcomingSessions")}</p>
       </div>
     );
   }
@@ -46,7 +46,7 @@ export const GroupSessionsList = ({ sessions, groupId }: GroupSessionsListProps)
               {/* Date badge */}
               <div className="relative z-[1] w-12 h-12 rounded-lg bg-[hsl(var(--badge-blue-bg))] flex flex-col items-center justify-center flex-shrink-0">
                 <span className="text-xs text-[hsl(var(--card-soft))] font-medium uppercase">
-                  {format(date, "MMM", { locale: it })}
+                  {format(date, "MMM", { locale: dateFnsLocale() })}
                 </span>
                 <span className="text-lg font-bold text-card-foreground">
                   {format(date, "d")}

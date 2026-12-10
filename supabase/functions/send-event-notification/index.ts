@@ -1,5 +1,8 @@
+import { sendAppEmail } from "../_shared/send-app-email.ts";
+import { normalizeLang } from "../_shared/email-lang.ts";
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
+import { formatAppDate } from "../_shared/datetime.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -30,7 +33,7 @@ const handler = async (req: Request): Promise<Response> => {
       return new Response(JSON.stringify({ error: "Event not found" }), { status: 404, headers: { "Content-Type": "application/json", ...corsHeaders } });
     }
 
-    const fmt = (d: string) => new Date(d).toLocaleDateString("it-IT", { day: "numeric", month: "long", year: "numeric" });
+    const fmt = (d: string) => formatAppDate(d, "it");
     const eventDate = ev.start_date === ev.end_date ? fmt(ev.start_date) : `${fmt(ev.start_date)} – ${fmt(ev.end_date)}`;
 
     let templateName: string;
@@ -47,7 +50,7 @@ const handler = async (req: Request): Promise<Response> => {
       templateName = "event-join-request";
       if (participantUserId) {
         const { data: req } = await supabase.from("profiles").select("name").eq("user_id", participantUserId).single();
-        templateData.requesterName = req?.name || "Un freediver";
+        templateData.requesterName = req?.name || undefined;
       }
     } else if (type === "request_approved") {
       recipientUserId = participantUserId;
@@ -63,22 +66,21 @@ const handler = async (req: Request): Promise<Response> => {
       return new Response(JSON.stringify({ error: "Missing recipient" }), { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } });
     }
 
-    const { data: recipient } = await supabase.from("profiles").select("email, name").eq("user_id", recipientUserId).single();
+    const { data: recipient } = await supabase.from("profiles").select("email, name, preferred_language").eq("user_id", recipientUserId).single();
     if (!recipient?.email) {
       return new Response(JSON.stringify({ error: "Recipient email not found" }), { status: 404, headers: { "Content-Type": "application/json", ...corsHeaders } });
     }
     templateData.recipientName = recipient.name;
+    const lang = normalizeLang(recipient.preferred_language);
+    templateData.lang = lang;
+    { const f = (d: string) => formatAppDate(d, lang); templateData.eventDate = ev.start_date === ev.end_date ? f(ev.start_date) : `${f(ev.start_date)} – ${f(ev.end_date)}`; }
 
-    const { data, error } = await supabase.functions.invoke("send-transactional-email", {
-      body: {
+    const data = await sendAppEmail(supabase, {
         templateName,
         recipientEmail: recipient.email,
         idempotencyKey: `event-${type}-${eventId}-${recipientUserId}`,
         templateData,
-      },
-    });
-
-    if (error) throw error;
+      });
     return new Response(JSON.stringify({ success: true, ...data }), { status: 200, headers: { "Content-Type": "application/json", ...corsHeaders } });
   } catch (error: any) {
     console.error("send-event-notification error:", error);

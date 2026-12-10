@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef } from "react";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { refreshData } from "@/lib/refreshData";
 import { useAuth } from "@/contexts/AuthContext";
-import { mapSessionType, mapEnvironmentType } from "@/lib/i18n";
+import { t, mapSessionType, mapEnvironmentType } from "@/lib/i18n";
 import { fullName } from "@/lib/format";
+import { uniqueChannel } from "@/lib/realtime";
 
 const sel = (s: string): string => s;
 
@@ -280,7 +282,7 @@ export const useSessions = (options: UseSessionsOptions = {}) => {
     };
 
     const channel = supabase
-      .channel(`session-updates-${filterByFollowing ? "following" : "all"}`)
+      .channel(uniqueChannel(`session-updates-${filterByFollowing ? "following" : "all"}`))
       .on("postgres_changes", { event: "*", schema: "public", table: "session_participants" }, invalidate)
       .on("postgres_changes", { event: "*", schema: "public", table: "sessions" }, invalidate)
       .subscribe();
@@ -314,6 +316,8 @@ export const useSessions = (options: UseSessionsOptions = {}) => {
     const { error } = await supabase.rpc("rejoin_session", { _session_id: sessionId });
 
     if (!error) {
+      // Show the new state now; the notifications below take a few round trips.
+      void refreshData("sessions");
       // Get the creator_id from raw sessions data
       const rawS = (await supabase
         .from("sessions")
@@ -340,15 +344,15 @@ export const useSessions = (options: UseSessionsOptions = {}) => {
             .eq("user_id", user.id)
             .single();
 
-          const userName = userProfile?.name || "Un utente";
+          const userName = userProfile?.name || t("nSomeone");
           const sessionTitle = rawS.title;
 
           const { createNotification } = await import("@/lib/notifications");
           await createNotification({
             userId: rawS.creator_id,
             type: "session_join_request",
-            title: "Nuova richiesta di partecipazione",
-            message: `${userName} vuole partecipare a "${sessionTitle}"`,
+            title: t("nJoinRequestTitle"),
+            message: t("nJoinRequestMsg", { name: userName, title: sessionTitle }),
             metadata: {
               session_id: sessionId,
               session_title: sessionTitle,
@@ -372,6 +376,7 @@ export const useSessions = (options: UseSessionsOptions = {}) => {
       }
     }
 
+    if (!error) void refreshData("sessions");
     return { error, isCreator: !error && sessions.some(s => s.id === sessionId && s.creator_id === user.id) };
   };
 
@@ -387,6 +392,7 @@ export const useSessions = (options: UseSessionsOptions = {}) => {
     if (!error && (!updated || updated.length === 0)) {
       return { error: new Error("No active participation to cancel") };
     }
+    if (!error) void refreshData("sessions");
     return { error };
   };
 

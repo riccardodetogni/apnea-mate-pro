@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { CommunityHeader } from "@/components/community/CommunityHeader";
 import { SearchBar } from "@/components/community/SearchBar";
+import { SearchResults } from "@/components/community/SearchResults";
 import { SectionHeader } from "@/components/community/SectionHeader";
 import { SessionCard } from "@/components/community/SessionCard";
 import { GroupCard } from "@/components/community/GroupCard";
@@ -15,10 +16,9 @@ import { useSessions, useSessionsFromFollowing, SessionWithDetails } from "@/hoo
 import { useGroups, GroupWithDetails } from "@/hooks/useGroups";
 import { useEvents } from "@/hooks/useEvents";
 import { useCourses } from "@/hooks/useCourses";
-import { useSearch } from "@/hooks/useSearch";
+import { useSearch, type SearchResultItem } from "@/hooks/useSearch";
 import { useCommunityContext } from "@/hooks/useCommunityContext";
 import { useVerifiedGroups } from "@/hooks/useVerifiedGroups";
-import { BrandIcon } from "@/components/brand/BrandIcon";
 import { useProfile } from "@/hooks/useProfile";
 import { t } from "@/lib/i18n";
 import { useToast } from "@/hooks/use-toast";
@@ -40,6 +40,8 @@ const Community = () => {
     canJoinSession,
     isWithinRadius,
     getDistanceKm,
+    location,
+    requestLocation,
   } = useCommunityContext();
 
   const { canCreateEventsOrCourses } = useVerifiedGroups();
@@ -78,14 +80,8 @@ const Community = () => {
   const { courses, loading: coursesLoading } = useCourses(undefined, { pageSize: 12 });
 
   
-  const { 
-    search, 
-    results, 
-    loading: searchLoading, 
-    hasResults, 
-    query,
-    clearSearch 
-  } = useSearch();
+  const searchState = useSearch({ location, requestLocation });
+  const { search } = searchState;
 
   // Local state
   const [joiningSession, setJoiningSession] = useState<string | null>(null);
@@ -161,6 +157,7 @@ const Community = () => {
   };
 
   const handleJoinGroup = async (group: GroupWithDetails) => {
+    if (joiningGroup) return;
     setJoiningGroup(group.id);
     const { error, isPending } = await joinGroup(group.id);
     setJoiningGroup(null);
@@ -204,8 +201,16 @@ const Community = () => {
     navigate(`/groups/${groupId}`, { state: { from: '/community' } });
   };
 
-  const handleProfileClick = (userId: string) => {
-    navigate(`/users/${userId}`, { state: { from: '/community' } });
+  const handleOpenResult = (item: SearchResultItem) => {
+    const state = { from: '/community' };
+    switch (item.kind) {
+      case "session": return navigate(`/sessions/${item.id}`, { state });
+      case "event": return navigate(`/events/${item.id}`, { state });
+      case "course": return navigate(`/courses/${item.id}`, { state });
+      case "group": return navigate(`/groups/${item.id}`, { state });
+      case "spot": return navigate(`/spots/${item.id}`, { state });
+      case "person": return item.user_id ? navigate(`/users/${item.user_id}`, { state }) : undefined;
+    }
   };
 
   if (contextLoading) {
@@ -310,60 +315,15 @@ const Community = () => {
       {/* Search */}
       <SearchBar 
         onSearch={handleSearch}
-        loading={searchLoading}
+        loading={searchState.loading}
+        value={searchState.query}
         nearbyFilterActive={filters.nearbyOnly}
         onToggleNearbyFilter={toggleNearbyFilter}
       />
 
       {/* Search Results */}
-      {query && hasResults && (
-        <div className="mb-6 p-4 bg-secondary rounded-xl">
-          <div className="flex items-center justify-between mb-3">
-            <h3 className="font-semibold text-foreground">{t("resultsFor")} "{query}"</h3>
-            <button 
-              onClick={clearSearch}
-              className="text-sm text-muted hover:text-foreground"
-            >
-              {t("close")}
-            </button>
-          </div>
-          <div className="space-y-2">
-            {results.sessions.map(s => (
-              <button
-                key={s.id}
-                onClick={() => handleSessionClick(s.id)}
-                className="w-full text-left text-sm p-2 bg-background rounded-lg hover:bg-secondary transition-colors"
-              >
-                📅 {s.title}
-              </button>
-            ))}
-            {results.groups.map(g => (
-              <button
-                key={g.id}
-                onClick={() => handleGroupClick(g.id)}
-                className="w-full text-left text-sm p-2 bg-background rounded-lg hover:bg-secondary transition-colors flex items-center gap-2"
-              >
-                <BrandIcon name="gruppi" variant="color" size={16} />
-                <span>{g.name}</span>
-              </button>
-            ))}
-            {results.spots.map(s => (
-              <div key={s.id} className="text-sm p-2 bg-background rounded-lg flex items-center gap-2">
-                <BrandIcon name="spot" variant="color" size={16} />
-                <span>{s.name} - {s.location}</span>
-              </div>
-            ))}
-            {results.profiles.map(p => (
-              <button
-                key={p.id}
-                onClick={() => handleProfileClick(p.user_id)}
-                className="w-full text-left text-sm p-2 bg-background rounded-lg hover:bg-secondary transition-colors"
-              >
-                👤 {p.name}
-              </button>
-            ))}
-          </div>
-        </div>
+      {searchState.query.trim() && (
+        <SearchResults search={searchState} onOpen={handleOpenResult} />
       )}
 
       {/* Sessions for you */}
@@ -543,6 +503,7 @@ const Community = () => {
               <GroupCard
                 key={group.id}
                 {...group}
+                joining={joiningGroup === group.id}
                 onJoin={!group.isMember && !group.isPending ? () => handleJoinGroup(group) : undefined}
                 onViewProfile={() => handleGroupClick(group.id)}
               />

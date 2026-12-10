@@ -6,9 +6,9 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Label } from "@/components/ui/label";
 import { X, CalendarDays, Repeat, Plus } from "lucide-react";
 import { format, addDays, startOfWeek, addWeeks, isBefore, startOfDay } from "date-fns";
-import { it } from "date-fns/locale";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { dateFnsLocale } from "@/lib/dateLocale";
 
 export interface SelectedDate {
   date: string; // YYYY-MM-DD
@@ -245,7 +245,7 @@ const BatchDatePicker = ({ selectedDates, onDatesChange, defaultTime }: BatchDat
               onSelect={handleCalendarSelect}
               disabled={(date) => isBefore(date, today)}
               className="rounded-md border pointer-events-auto"
-              locale={it}
+              locale={dateFnsLocale()}
             />
           </div>
         </TabsContent>
@@ -339,7 +339,7 @@ const BatchDatePicker = ({ selectedDates, onDatesChange, defaultTime }: BatchDat
                                 className="w-24 h-8 text-xs"
                               />
                               {slots.length > 1 && (
-                                <button
+                                <button aria-label={t("remove")}
                                   type="button"
                                   onClick={() => handleTemplateRemoveSlot(day, slotIdx)}
                                   className="w-6 h-6 rounded-full flex items-center justify-center hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors"
@@ -378,7 +378,7 @@ const BatchDatePicker = ({ selectedDates, onDatesChange, defaultTime }: BatchDat
                   <div className="flex items-center gap-2">
                     <CalendarDays className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
                     <span className="text-sm font-medium">
-                      {format(new Date(dateStr + "T00:00:00"), "EEE d MMM", { locale: it })}
+                      {format(new Date(dateStr + "T00:00:00"), "EEE d MMM", { locale: dateFnsLocale() })}
                     </span>
                   </div>
                   <div className="flex items-center gap-1">
@@ -392,7 +392,7 @@ const BatchDatePicker = ({ selectedDates, onDatesChange, defaultTime }: BatchDat
                         <Plus className="w-3.5 h-3.5" />
                       </button>
                     )}
-                    <button
+                    <button aria-label={t("remove")}
                       type="button"
                       onClick={() => handleRemoveDate(dateStr)}
                       className="w-6 h-6 rounded-full flex items-center justify-center hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors"
@@ -411,7 +411,7 @@ const BatchDatePicker = ({ selectedDates, onDatesChange, defaultTime }: BatchDat
                         className="w-24 h-8 text-xs"
                       />
                       {slots.length > 1 && (
-                        <button
+                        <button aria-label={t("remove")}
                           type="button"
                           onClick={() => handleRemoveSlot(sd.date, sd.index)}
                           className="w-6 h-6 rounded-full flex items-center justify-center hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors"

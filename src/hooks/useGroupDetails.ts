@@ -1,6 +1,8 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
+import { emailOwnersOfJoinRequest } from "@/lib/groupJoin";
+import { refreshData } from "@/lib/refreshData";
 
 export interface GroupMember {
   id: string;
@@ -59,12 +61,15 @@ export const useGroupDetails = (groupId: string | undefined) => {
   const [sessions, setSessions] = useState<GroupSession[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
+  // Only the first load of a group shows the full-page spinner. Refetches after
+  // join/leave/approve keep the page on screen and swap the data in place.
+  const loadedGroupIdRef = useRef<string | null>(null);
 
   const fetchGroupDetails = useCallback(async () => {
     if (!groupId) return;
 
     try {
-      setLoading(true);
+      if (loadedGroupIdRef.current !== groupId) setLoading(true);
       setError(null);
 
       // Fetch group
@@ -185,6 +190,7 @@ export const useGroupDetails = (groupId: string | undefined) => {
 
       setMembers(memberProfiles);
       setSessions(sessionsWithCounts);
+      loadedGroupIdRef.current = groupId;
     } catch (err) {
       console.error("Error fetching group details:", err);
       setError(err as Error);
@@ -213,7 +219,13 @@ export const useGroupDetails = (groupId: string | undefined) => {
       });
 
     if (!error) {
+      void refreshData("groups");
       await fetchGroupDetails();
+    }
+
+    // In-app + push come from the group_members trigger; only email is sent here.
+    if (!error && status === 'pending') {
+      await emailOwnersOfJoinRequest(groupId, user.id);
     }
 
     return { error, isPending: status === 'pending' };
@@ -229,6 +241,7 @@ export const useGroupDetails = (groupId: string | undefined) => {
       .eq("user_id", user.id);
 
     if (!error) {
+      void refreshData("groups");
       await fetchGroupDetails();
     }
 
@@ -246,6 +259,7 @@ export const useGroupDetails = (groupId: string | undefined) => {
       .eq("user_id", userId);
 
     if (!error) {
+      void refreshData("groups");
       await fetchGroupDetails();
     }
 
@@ -263,6 +277,7 @@ export const useGroupDetails = (groupId: string | undefined) => {
       .eq("user_id", userId);
 
     if (!error) {
+      void refreshData("groups");
       await fetchGroupDetails();
     }
 
@@ -280,6 +295,7 @@ export const useGroupDetails = (groupId: string | undefined) => {
       .eq("user_id", userId);
 
     if (!error) {
+      void refreshData("groups");
       await fetchGroupDetails();
     }
 
@@ -297,6 +313,7 @@ export const useGroupDetails = (groupId: string | undefined) => {
       .eq("user_id", userId);
 
     if (!error) {
+      void refreshData("groups");
       await fetchGroupDetails();
     }
 
@@ -312,6 +329,8 @@ export const useGroupDetails = (groupId: string | undefined) => {
         | "description"
         | "avatar_url"
         | "location"
+        | "latitude"
+        | "longitude"
         | "group_type"
         | "requires_approval"
       >
@@ -326,6 +345,7 @@ export const useGroupDetails = (groupId: string | undefined) => {
 
     if (!error) {
       setGroup(prev => prev ? { ...prev, ...updates } : null);
+      void refreshData("groups");
     }
 
     return { error };

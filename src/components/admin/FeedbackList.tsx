@@ -96,7 +96,7 @@ export const FeedbackList = () => {
                   <SelectItem value="resolved">{t("feedbackStatusResolved")}</SelectItem>
                 </SelectContent>
               </Select>
-              <Button
+              <Button aria-label={t("delete")}
                 variant="ghost"
                 size="icon"
                 className="h-8 w-8 text-destructive"

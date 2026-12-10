@@ -334,7 +334,7 @@
   
   /* Bottom navigation - glassmorphic */
   .bottom-nav-container {
-    @apply fixed bottom-0 left-0 right-0 flex justify-center pointer-events-none z-[1002];
+    @apply fixed bottom-0 left-0 right-0 flex justify-center pointer-events-none z-40;
     padding-bottom: max(14px, env(safe-area-inset-bottom));
   }
   
@@ -390,7 +390,14 @@
   
   /* App container - mobile first */
   .app-container {
-    @apply w-full max-w-[430px] mx-auto px-4 pt-4 pb-24;
+    @apply w-full max-w-[430px] mx-auto px-4;
+    /* The single place the 37 AppLayout pages get their notch clearance. Was pt-4,
+       a flat 16px that only looked right because WKWebView's content inset was
+       silently doing the real work. */
+    padding-top: max(env(safe-area-inset-top), 1rem);
+    /* Clears the floating bottom nav, which now sits a real home-indicator inset
+       above the edge instead of the 14px fallback. */
+    padding-bottom: calc(6rem + env(safe-area-inset-bottom));
   }
 }
 
@@ -453,4 +460,46 @@
   .safe-area-bottom {
     padding-bottom: max(14px, env(safe-area-inset-bottom));
   }
+
+  /* For the sticky headers on the pages that sit outside AppLayout. The header is
+     pinned at viewport top, which is now genuinely the top of the screen, so it
+     owns the status-bar clearance itself — its own background then paints behind
+     the status bar, which is what a native title bar does. ChatThread referenced
+     this class for weeks while it did not exist. */
+  .safe-area-top {
+    padding-top: max(12px, env(safe-area-inset-top));
+  }
+}
+
+/* Leaflet gives its panes and controls z-index 400-1000. Isolating every map
+   container keeps those values internal, so page chrome can live in the normal
+   Tailwind tiers: fab z-30, floating nav z-40, Radix overlays/sheets/dialogs z-50,
+   toasts z-[100]. Before this the nav sat at z-[1002] to beat Leaflet and ended up
+   painting over every bottom sheet (and stealing its taps).
+   Deliberately outside @layer: Tailwind drops component-layer rules whose class
+   never appears in src, and Leaflet adds .leaflet-container at runtime, so inside
+   @layer components this rule never reached the build. */
+.leaflet-container {
+  isolation: isolate;
+}
+
+/* Keyboard open on iOS/Android (class set in src/lib/platform/ui.ts): the web
+   view shrinks, so fixed bottom chrome would sit right above the keyboard
+   (testbook UI-03). Outside @layer for the same reason as .leaflet-container. */
+html.keyboard-open .bottom-nav-container,
+html.keyboard-open .hide-on-keyboard {
+  display: none !important;
+}
+
+/* Guided-breathing orb (TrainingTimer). Plain CSS outside @layer so Tailwind never purges it. */
+@keyframes orb-inhale {
+  from { transform: scale(0.55); }
+  to { transform: scale(1); }
+}
+@keyframes orb-exhale {
+  from { transform: scale(1); }
+  to { transform: scale(0.55); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .breathing-orb { animation: none !important; }
 }

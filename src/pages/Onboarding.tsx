@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { useNavigate, Link } from "react-router-dom";
+import { getCurrentPosition } from "@/lib/platform";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { LocationAutocomplete } from "@/components/ui/LocationAutocomplete";
@@ -9,6 +10,8 @@ import { useProfile } from "@/hooks/useProfile";
 import { t } from "@/lib/i18n";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
+import { ensureProfile } from "@/lib/ensureProfile";
+import { fullName, isValidFreedivingYear } from "@/lib/format";
 import { usePersonalBests } from "@/hooks/usePersonalBests";
 import { PersonalBestsForm } from "@/components/profile/PersonalBestsForm";
 import { 
@@ -26,27 +29,20 @@ import {
   Trophy,
   Lock,
 } from "lucide-react";
+import { CERTIFICATION_AGENCIES } from "@/lib/certificationAgencies";
 
 type Step = 1 | 2 | 3 | 4 | 5 | 6;
 
 const PRIVACY_POLICY_PATH = "/privacy";
 
-const certificationAgencies = [
-  "AIDA",
-  "SSI",
-  "PADI",
-  "CMAS",
-  "FIPSAS",
-  "Molchanovs",
-  "Apnea Academy",
-  "Altro",
-];
+const certificationAgencies = [...CERTIFICATION_AGENCIES, "Altro"];
 
 const Onboarding = () => {
   const [step, setStep] = useState<Step>(1);
   const [name, setName] = useState("");
   const [bio, setBio] = useState("");
   const [location, setLocation] = useState("");
+  const [birthPlace, setBirthPlace] = useState("");
   const [isCertified, setIsCertified] = useState<boolean | null>(null);
   const [agency, setAgency] = useState("");
   const [level, setLevel] = useState("");
@@ -78,14 +74,10 @@ const Onboarding = () => {
   const handleUseMyLocation = async () => {
     setLocationLoading(true);
     try {
-      const pos = await new Promise<GeolocationPosition>((resolve, reject) => {
-        navigator.geolocation.getCurrentPosition(resolve, reject, {
-          enableHighAccuracy: true,
-          timeout: 10000,
-        });
+      const { latitude, longitude } = await getCurrentPosition({
+        enableHighAccuracy: true,
+        timeout: 10000,
       });
-
-      const { latitude, longitude } = pos.coords;
       const response = await fetch(
         `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}&accept-language=it`
       );
@@ -125,12 +117,24 @@ const Onboarding = () => {
     if (profile) {
       setName(profile.name || "");
       setLocation(profile.location || "");
+      setBirthPlace(profile.birth_place || "");
     }
   }, [profile]);
 
+  // Registration already collects first/last name, so onboarding only asks for
+  // it when the stored value is unusable (empty, or the email local part that
+  // profile creation falls back to for accounts without name metadata).
+  const emailLocalPart = (profile?.email || "").split("@")[0].trim();
+  const storedName = (profile?.name || "").trim();
+  const needsName =
+    !!profile &&
+    (!storedName ||
+      (!!emailLocalPart && storedName.toLowerCase() === emailLocalPart.toLowerCase()));
+  const displayName = fullName(profile, "");
+
   const handleNext = () => {
     if (step === 1) {
-      if (!name.trim()) {
+      if (needsName && !name.trim()) {
         toast({
           title: t("nameRequired"),
           description: t("nameRequiredDesc"),
@@ -142,6 +146,25 @@ const Onboarding = () => {
         toast({
           title: t("locationRequired"),
           description: t("locationRequiredDesc"),
+          variant: "destructive",
+        });
+        return;
+      }
+      // Registers and libretti print "luogo e data di nascita" (L. 70/2026).
+      if (!birthPlace.trim()) {
+        toast({
+          title: t("birthPlaceRequired"),
+          description: t("birthPlaceRequiredDesc"),
+          variant: "destructive",
+        });
+        return;
+      }
+      // The field stores the year freediving started. Testers read the old
+      // "how long?" label as a number of years, so "5" became "2021 years".
+      if (freedivingSince.trim() && !isValidFreedivingYear(freedivingSince)) {
+        toast({
+          title: t("freedivingSinceYear"),
+          description: t("freedivingYearInvalid", { max: new Date().getFullYear() }),
           variant: "destructive",
         });
         return;
@@ -216,22 +239,44 @@ const Onboarding = () => {
     setSaving(true);
 
     try {
-      const { error: profileError } = await supabase
-        .from("profiles")
-        .update({
-          name,
-          location: location || null,
-          bio: bio.trim() || null,
-          has_insurance: hasInsurance,
-          insurance_provider: hasInsurance ? (insuranceProvider.trim() || null) : null,
-          freediving_since: freedivingSince.trim() ? parseInt(freedivingSince, 10) : null,
-          marketing_consent: privacyMarketing,
-        })
-        .eq("user_id", user.id);
+      const profileFields = {
+        // Never overwrite the name captured at registration; only send it when
+        // onboarding actually asked for it.
+        ...(needsName ? { name } : {}),
+        location: location || null,
+        bio: bio.trim() || null,
+        has_insurance: hasInsurance,
+        insurance_provider: hasInsurance ? (insuranceProvider.trim() || null) : null,
+        freediving_since: isValidFreedivingYear(freedivingSince) ? parseInt(freedivingSince, 10) : null,
+        marketing_consent: privacyMarketing,
+        birth_place: birthPlace.trim() || null,
+      };
+
+      const saveProfile = () =>
+        supabase
+          .from("profiles")
+          .update(profileFields)
+          .eq("user_id", user.id)
+          .select("id");
+
+      let { data: savedRows, error: profileError } = await saveProfile();
+
+      // Updating zero rows is not an error for PostgREST, so a missing profile
+      // row would silently swallow onboarding. Create it, then retry once.
+      if (!profileError && (!savedRows || savedRows.length === 0)) {
+        await ensureProfile();
+        ({ data: savedRows, error: profileError } = await saveProfile());
+      }
 
       if (profileError) {
         throw profileError;
       }
+
+      if (!savedRows || savedRows.length === 0) {
+        throw new Error("Profile row could not be created");
+      }
+
+
 
       if (isCertified && agency && level) {
         let documentUrl: string | undefined;
@@ -342,16 +387,25 @@ const Onboarding = () => {
         <div className="flex-1 animate-fade-in">
           {step === 1 && (
             <div className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="name">{t("yourName")}</Label>
-                <Input
-                  id="name"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder={t("namePlaceholder")}
-                  className="rounded-xl h-12"
-                />
-              </div>
+              {needsName ? (
+                <div className="space-y-2">
+                  <Label htmlFor="name">{t("yourName")}</Label>
+                  <Input
+                    id="name"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder={t("namePlaceholder")}
+                    className="rounded-xl h-12"
+                  />
+                </div>
+              ) : (
+                displayName && (
+                  <div className="rounded-xl border border-border bg-card px-4 py-3">
+                    <p className="text-xs text-muted">{t("onboardingSignedInAs")}</p>
+                    <p className="text-sm font-semibold text-card-foreground">{displayName}</p>
+                  </div>
+                )
+              )}
 
               <div className="space-y-2">
                 <Label htmlFor="bio">Bio</Label>
@@ -367,7 +421,7 @@ const Onboarding = () => {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="freedivingSince">{t("freedivingSince")}</Label>
+                <Label htmlFor="freedivingSince">{t("freedivingSinceYear")}</Label>
                 <Input
                   id="freedivingSince"
                   type="number"
@@ -378,7 +432,7 @@ const Onboarding = () => {
                   placeholder={t("freedivingYearPlaceholder")}
                   className="rounded-xl h-12"
                 />
-                {freedivingSince && !isNaN(parseInt(freedivingSince, 10)) && (
+                {isValidFreedivingYear(freedivingSince) && (
                   <p className="text-xs text-muted">
                     {Math.max(0, new Date().getFullYear() - parseInt(freedivingSince, 10))} {t("yearsFreediving")}
                   </p>
@@ -408,6 +462,19 @@ const Onboarding = () => {
                     )}
                   </Button>
                 </div>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="birthPlace">{t("birthPlace")}</Label>
+                <Input
+                  id="birthPlace"
+                  value={birthPlace}
+                  onChange={(e) => setBirthPlace(e.target.value)}
+                  placeholder={t("birthPlacePlaceholder")}
+                  maxLength={80}
+                  autoComplete="off"
+                  className="rounded-xl h-12"
+                />
               </div>
             </div>
           )}

@@ -69,6 +69,55 @@ const AttendancePill = ({
   );
 };
 
+/** Per-participant reached depth (testbook REG-04), saved on blur. */
+const DepthField = ({
+  value,
+  editable,
+  onSave,
+}: {
+  value: number | null;
+  editable: boolean;
+  onSave: (depth: number | null) => void;
+}) => {
+  const [text, setText] = useState(value != null ? String(value) : "");
+  useEffect(() => {
+    setText(value != null ? String(value) : "");
+  }, [value]);
+
+  if (!editable) {
+    return value != null ? (
+      <span className="text-xs font-medium text-card-foreground/80 tabular-nums">{value} m</span>
+    ) : null;
+  }
+  const commit = () => {
+    const trimmed = text.trim().replace(",", ".");
+    const next = trimmed === "" ? null : Number(trimmed);
+    if (next !== null && (!Number.isFinite(next) || next < 0 || next > 300)) {
+      setText(value != null ? String(value) : "");
+      toast.error(t("rdDepthInvalid"));
+      return;
+    }
+    if (next !== value) onSave(next);
+  };
+  return (
+    <div className="flex items-center gap-1">
+      <Input
+        type="number"
+        inputMode="decimal"
+        min={0}
+        max={300}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={commit}
+        placeholder={t("rdDepthPh")}
+        aria-label={t("rdParticipantDepth")}
+        className="h-7 w-14 px-1.5 text-xs text-right"
+      />
+      <span className="text-[11px] text-[hsl(var(--card-muted))]">m</span>
+    </div>
+  );
+};
+
 const ParticipantRow = ({
   p,
   editable,
@@ -78,6 +127,7 @@ const ParticipantRow = ({
   onToggleSelected,
   onRemove,
   onSetAttendance,
+  onSetDepth,
   onSignOne,
 }: {
   p: RegisterParticipant;
@@ -88,6 +138,7 @@ const ParticipantRow = ({
   onToggleSelected: () => void;
   onRemove: () => void;
   onSetAttendance: (v: AttendanceStatus) => void;
+  onSetDepth: (depth: number | null) => void;
   onSignOne: () => void;
 }) => {
   const isPresent = p.attendance_status === "present";
@@ -119,6 +170,13 @@ const ParticipantRow = ({
         )}
       </div>
       <div className="flex items-center gap-2 shrink-0">
+        {isPresent && (
+          <DepthField
+            value={p.reached_depth_m}
+            editable={editable && !closed && !p.signed}
+            onSave={onSetDepth}
+          />
+        )}
         {editable && !closed && (
           <AttendancePill value={p.attendance_status} onChange={onSetAttendance} />
         )}
@@ -154,6 +212,7 @@ const RegisterDetail = () => {
     importFromSession,
     importFromEvent,
     setAttendance,
+    setParticipantDepth,
     updateOutingFields,
   } = useRegisterMutations(id);
   const signParticipants = useSignParticipants(id);
@@ -227,7 +286,7 @@ const RegisterDetail = () => {
     if (!id) return;
     setXlsxBusy(kind);
     try {
-      await downloadLogbookXlsx({ type: kind, id });
+      await downloadLogbookXlsx({ type: kind, id, filename: `${kind === "register" ? "registro" : "libretti"}-${id}.xlsx` });
     } catch (err) {
       toast.error(t("lbExportFailed"));
       console.error("register xlsx export failed", err);
@@ -567,6 +626,12 @@ const RegisterDetail = () => {
                     onToggleSelected={() => toggleSelect(p.id)}
                     onRemove={() => removeParticipant.mutate(p.id)}
                     onSetAttendance={(v) => handleSetAttendance(p.id, v)}
+                    onSetDepth={(depth) =>
+                      setParticipantDepth.mutate(
+                        { participantId: p.id, depth },
+                        { onError: (e: any) => toast.error(e.message ?? t("error")) },
+                      )
+                    }
                     onSignOne={() => openSignDialog([p.id])}
                   />
                 </li>

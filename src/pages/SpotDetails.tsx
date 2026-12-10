@@ -12,25 +12,20 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { SpotMiniMap } from "@/components/spots/SpotMiniMap";
 import { SafetyWarningModal } from "@/components/community/SafetyWarningModal";
 import { t } from "@/lib/i18n";
-import { ArrowLeft, Heart, Navigation, MapPin, Waves, Calendar, Users, Clock, Check, Loader2, Pencil } from "lucide-react";
+import { refreshData } from "@/lib/refreshData";
+import { ArrowLeft, Heart, Navigation, MapPin, Waves, Calendar, Users, Clock, Check, Loader2, Pencil, Plus } from "lucide-react";
 import { useProfile } from "@/hooks/useProfile";
 import { BrandIcon } from "@/components/brand/BrandIcon";
 import { toast } from "sonner";
 import { format, isToday, isTomorrow } from "date-fns";
-import { it } from "date-fns/locale";
+import { dateFnsLocale } from "@/lib/dateLocale";
+import { environmentLabel } from "@/lib/spotEnvironment";
 
 const environmentIcons: Record<string, string> = {
   sea: "🌊",
   lake: "🏞️",
   pool: "🏊",
   deep_pool: "🏊‍♂️",
-};
-
-const environmentLabels: Record<string, string> = {
-  sea: "sea",
-  lake: "lake",
-  pool: "pool",
-  deep_pool: "deepPool",
 };
 
 const SpotDetails = () => {
@@ -50,13 +45,13 @@ const SpotDetails = () => {
 
   const handleFavoriteToggle = () => {
     if (!user) {
-      toast.error("Accedi per salvare i preferiti");
+      toast.error(t("mapFavoritesLogin"));
       return;
     }
     if (spot) {
       const wasFavorite = isFavorite(spot.id);
       toggleFavorite(spot.id);
-      toast.success(wasFavorite ? "Rimosso dai preferiti" : "Aggiunto ai preferiti");
+      toast.success(wasFavorite ? t("mapFavoriteRemoved") : t("mapFavoriteAdded"));
     }
   };
 
@@ -69,7 +64,7 @@ const SpotDetails = () => {
 
   const handleJoinClick = (session: { id: string; level: string; title: string; creator_id: string }) => {
     if (!user) {
-      toast.error("Accedi per partecipare");
+      toast.error(t("mustLoginToJoin"));
       return;
     }
     setPendingJoinSession(session);
@@ -88,11 +83,11 @@ const SpotDetails = () => {
 
     if (joinError) {
       if (joinError.message?.includes("duplicate")) {
-        toast.error("Hai già inviato una richiesta per questa sessione");
+        toast.error(t("alreadyJoinedDesc"));
       } else if (joinError.message?.includes("session_full")) {
-        toast.error("Non ci sono più posti disponibili");
+        toast.error(t("sessionFullDesc"));
       } else {
-        toast.error(joinError.message || "Impossibile inviare la richiesta");
+        toast.error(t("cannotJoinSession"));
       }
     } else {
       const isCreator = pendingJoinSession.creator_id === user.id;
@@ -104,9 +99,11 @@ const SpotDetails = () => {
           .eq("session_id", pendingJoinSession.id)
           .eq("user_id", user.id);
 
-        toast.success("Ti sei iscritto alla tua sessione!");
+        toast.success(t("youJoined"), { description: t("youJoinedDesc") });
       } else {
-        toast.success("Richiesta inviata! L'organizzatore riceverà la tua richiesta");
+        toast.success(t("requestSent"), { description: t("requestSentDesc") });
+        // Show the pending state now; the notifications below take a few round trips.
+        refetch();
 
         const { data: userProfile } = await supabase
           .from("profiles")
@@ -117,8 +114,8 @@ const SpotDetails = () => {
         await createNotification({
           userId: pendingJoinSession.creator_id,
           type: "session_join_request",
-          title: "Nuova richiesta di partecipazione",
-          message: `${userProfile?.name || "Un utente"} vuole partecipare a "${pendingJoinSession.title}"`,
+          title: t("nJoinRequestTitle"),
+          message: t("nJoinRequestMsg", { name: userProfile?.name || t("nSomeone"), title: pendingJoinSession.title }),
           metadata: {
             session_id: pendingJoinSession.id,
             session_title: pendingJoinSession.title,
@@ -140,6 +137,7 @@ const SpotDetails = () => {
         }
       }
 
+      void refreshData("sessions");
       refetch();
     }
 
@@ -151,7 +149,7 @@ const SpotDetails = () => {
     const date = new Date(dateStr);
     if (isToday(date)) return `Oggi, ${format(date, "HH:mm")}`;
     if (isTomorrow(date)) return `${t("tomorrow")}, ${format(date, "HH:mm")}`;
-    return format(date, "EEE d MMM, HH:mm", { locale: it });
+    return format(date, "EEE d MMM, HH:mm", { locale: dateFnsLocale() });
   };
 
   if (loading) {
@@ -189,7 +187,7 @@ const SpotDetails = () => {
     <AppLayout>
       {/* Header */}
       <div className="flex items-center gap-3 mb-4">
-        <button
+        <button aria-label={t("back")}
           onClick={() => navigate(backPath)}
           className="w-10 h-10 rounded-full bg-muted/30 flex items-center justify-center hover:bg-muted/50 transition-colors"
         >
@@ -235,7 +233,7 @@ const SpotDetails = () => {
             <div className="flex gap-2">
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[hsl(var(--badge-blue-bg))] text-card-foreground text-xs font-medium">
                 <Waves className="w-3 h-3" />
-                {t(environmentLabels[spot.environment_type] as any) || spot.environment_type}
+                {environmentLabel(spot.environment_type)}
               </span>
             </div>
           </div>
@@ -274,7 +272,7 @@ const SpotDetails = () => {
           onClick={handleFavoriteToggle}
         >
           <Heart className={`w-4 h-4 ${spotIsFavorite ? "fill-current" : ""}`} />
-          {spotIsFavorite ? "Preferito" : t("addToFavorites")}
+          {spotIsFavorite ? t("spotInFavorites") : t("addToFavorites")}
         </Button>
         {spot.latitude && spot.longitude && getDirectionsUrl() && (
           <Button variant="outline" className="flex-1 gap-2" asChild>
@@ -288,7 +286,21 @@ const SpotDetails = () => {
 
       {/* Sessions at this spot */}
       <div className="space-y-3 pb-6">
-        <h3 className="text-base font-semibold text-foreground">{t("sessionsAtSpot")}</h3>
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-base font-semibold text-foreground">{t("sessionsAtSpot")}</h3>
+          {/* Testbook SPOT-03: there was no way to plan a session from the spot itself. */}
+          {isCertified && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-1.5 shrink-0"
+              onClick={() => navigate(`/create/session?spot=${spot.id}`)}
+            >
+              <Plus className="w-4 h-4" />
+              {t("createSessionHere")}
+            </Button>
+          )}
+        </div>
         
         {sessions.length === 0 ? (
           <div className="card-session !rounded-xl !p-0">

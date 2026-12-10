@@ -1,3 +1,5 @@
+import { sendAppEmail } from "../_shared/send-app-email.ts";
+import { normalizeLang } from "../_shared/email-lang.ts";
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 
@@ -21,18 +23,21 @@ const handler = async (req: Request): Promise<Response> => {
     const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
     const { type, userId, newRole, reason }: CertificationNotificationRequest = await req.json();
 
-    const { data: user } = await supabase.from("profiles").select("email, name").eq("user_id", userId).single();
+    const { data: user } = await supabase.from("profiles").select("email, name, preferred_language").eq("user_id", userId).single();
     if (!user?.email) {
       return new Response(JSON.stringify({ error: "User email not found" }), { status: 404, headers: { "Content-Type": "application/json", ...corsHeaders } });
     }
 
-    const roleLabels: Record<string, string> = { certified: "Freediver Certificato", instructor: "Istruttore" };
+    const lang = normalizeLang(user.preferred_language);
+    const roleLabels: Record<string, string> = lang === "en"
+      ? { certified: "Certified Freediver", instructor: "Instructor" }
+      : { certified: "Freediver Certificato", instructor: "Istruttore" };
     let templateName: string;
-    const templateData: Record<string, any> = { recipientName: user.name };
+    const templateData: Record<string, any> = { lang, recipientName: user.name };
 
     if (type === "approved") {
       templateName = "certification-approved";
-      templateData.roleLabel = roleLabels[newRole || "certified"] || "Freediver Certificato";
+      templateData.roleLabel = roleLabels[newRole || "certified"] || roleLabels.certified;
       templateData.isInstructor = newRole === "instructor";
     } else if (type === "rejected") {
       templateName = "certification-rejected";
@@ -41,16 +46,12 @@ const handler = async (req: Request): Promise<Response> => {
       return new Response(JSON.stringify({ error: "Invalid notification type" }), { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } });
     }
 
-    const { data, error } = await supabase.functions.invoke("send-transactional-email", {
-      body: {
+    const data = await sendAppEmail(supabase, {
         templateName,
         recipientEmail: user.email,
         idempotencyKey: `cert-${type}-${userId}-${Date.now()}`,
         templateData,
-      },
-    });
-
-    if (error) throw error;
+      });
     return new Response(JSON.stringify({ success: true, ...data }), { status: 200, headers: { "Content-Type": "application/json", ...corsHeaders } });
   } catch (error: any) {
     console.error("send-certification-notification error:", error);

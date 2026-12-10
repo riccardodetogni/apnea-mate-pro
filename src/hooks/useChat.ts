@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useCallback, useEffect } from "react";
+import { uniqueChannel } from "@/lib/realtime";
 
 export interface ChatMessage {
   id: string;
@@ -71,7 +72,7 @@ export const useChat = (conversationId: string | undefined) => {
   useEffect(() => {
     if (!conversationId) return;
     const channel = supabase
-      .channel(`messages-${conversationId}`)
+      .channel(uniqueChannel(`messages-${conversationId}`))
       .on(
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "messages", filter: `conversation_id=eq.${conversationId}` },

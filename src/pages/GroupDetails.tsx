@@ -1,5 +1,6 @@
 import { useState, useMemo } from "react";
 import { useParams, useNavigate } from "react-router-dom";
+import { share } from "@/lib/platform";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { useGroupDetails } from "@/hooks/useGroupDetails";
 import { GroupHeroCard } from "@/components/groups/GroupHeroCard";
@@ -10,7 +11,7 @@ import { EventCard } from "@/components/community/EventCard";
 import { CourseCard } from "@/components/community/CourseCard";
 import { Button } from "@/components/ui/button";
 import { t, mapActivityType } from "@/lib/i18n";
-import { ArrowLeft, Share2, Settings, UserPlus, UserMinus, Loader2, Clock, MessageCircle, List, CalendarDays, MoreVertical, Trash2 } from "lucide-react";
+import { ArrowLeft, Share2, Settings, UserPlus, UserMinus, Loader2, Clock, MessageCircle, List, CalendarDays, MoreVertical, Trash2, BadgeCheck } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -23,22 +24,41 @@ import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { createNotification } from "@/lib/notifications";
+import { canRequestGroupVerification, requestGroupVerification } from "@/lib/groupVerification";
 import { getOrCreateGroupConversation } from "@/hooks/useConversations";
 import { useEvents } from "@/hooks/useEvents";
 import { useCourses } from "@/hooks/useCourses";
+import { deleteErrorMessage } from "@/lib/deleteErrors";
+import { refreshData } from "@/lib/refreshData";
+import { LocationPreview } from "@/components/spots/LocationPreview";
 
 const GroupDetails = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { toast } = useToast();
   const { user } = useAuth();
-  const { group, members, sessions, loading, error, joinGroup, leaveGroup, approveMember, rejectMember } = useGroupDetails(id);
+  const { group, members, sessions, loading, error, joinGroup, leaveGroup, approveMember, rejectMember, refetch } = useGroupDetails(id);
   const { events, loading: eventsLoading } = useEvents(id);
   const { courses, loading: coursesLoading } = useCourses(id);
   const [showMembersSheet, setShowMembersSheet] = useState(false);
   const [sessionsView, setSessionsView] = useState<"list" | "calendar">("list");
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [requestingVerification, setRequestingVerification] = useState(false);
+  const [membershipBusy, setMembershipBusy] = useState(false);
+
+  const handleRequestVerification = async () => {
+    if (!group) return;
+    setRequestingVerification(true);
+    const { error } = await requestGroupVerification(group.id, group.name);
+    setRequestingVerification(false);
+    if (error) {
+      toast({ title: t("error"), description: error, variant: "destructive" });
+      return;
+    }
+    toast({ title: t("verificationRequested"), description: t("verificationRequestSent") });
+    refetch();
+  };
 
   const calendarSessions: CalendarSession[] = useMemo(() =>
     sessions.map(s => ({
@@ -56,88 +76,54 @@ const GroupDetails = () => {
   const approvedMembers = members.filter(m => m.status === 'approved');
 
   const handleShare = async () => {
-    try {
-      await navigator.share({
-        title: group?.name,
-        text: group?.description || `Unisciti al gruppo ${group?.name}`,
-        url: window.location.href,
-      });
-    } catch {
-      await navigator.clipboard.writeText(window.location.href);
-      toast({ title: "Link copiato!" });
-    }
+    const result = await share({
+      path: `/groups/${id}`,
+      title: group?.name,
+      text: group?.description || `Unisciti al gruppo ${group?.name}`,
+    });
+    if (result === "copied") toast({ title: t("linkCopied") });
   };
 
   const handleJoin = async () => {
+    if (membershipBusy) return;
+    setMembershipBusy(true);
     const { error, isPending } = await joinGroup();
+    setMembershipBusy(false);
     if (error) {
-      toast({ title: "Errore", description: error.message, variant: "destructive" });
+      toast({ title: t("error"), description: error.message, variant: "destructive" });
     } else if (isPending) {
-      toast({ title: "Richiesta inviata", description: "In attesa di approvazione" });
-
-      // Get user profile for notification
-      const { data: userProfile } = await supabase
-        .from("profiles")
-        .select("name")
-        .eq("user_id", user!.id)
-        .single();
-
-      // Create notification for group owner
-      await createNotification({
-        userId: group!.created_by,
-        type: "group_join_request",
-        title: "Nuova richiesta di iscrizione",
-        message: `${userProfile?.name || "Un utente"} vuole unirsi a "${group!.name}"`,
-        metadata: {
-          group_id: group!.id,
-          group_name: group!.name,
-          user_id: user!.id,
-          user_name: userProfile?.name || undefined,
-        },
-      });
+      toast({ title: t("groupJoinRequestSent"), description: t("groupJoinRequestSentDesc") });
     } else {
-      toast({ title: "Iscrizione effettuata!" });
+      toast({ title: t("groupJoined") });
     }
   };
 
   const handleLeave = async () => {
+    if (membershipBusy) return;
+    setMembershipBusy(true);
     const { error } = await leaveGroup();
+    setMembershipBusy(false);
     if (error) {
-      toast({ title: "Errore", description: error.message, variant: "destructive" });
+      toast({ title: t("error"), description: error.message, variant: "destructive" });
     } else {
-      toast({ title: "Hai lasciato il gruppo" });
+      toast({ title: t("groupLeft") });
     }
   };
 
   const handleDeleteGroup = async () => {
     if (!group || !id) return;
     setDeleting(true);
-    const snapshot = members.map((m) => m.user_id).filter((uid) => uid !== group.created_by);
-    const { data, error } = await supabase.rpc("delete_group_cascade", { _group_id: id });
+    const { error } = await supabase.rpc("delete_group_cascade", { _group_id: id });
     setDeleting(false);
     if (error) {
-      const isPerm = error.message?.includes("insufficient_privilege");
-      toast({
-        title: "Errore",
-        description: isPerm
-          ? "Non hai i permessi per eliminare questo contenuto."
-          : "Impossibile eliminare. Riprova più tardi.",
-        variant: "destructive",
-      });
+      toast({ title: t("error"), description: deleteErrorMessage(error), variant: "destructive" });
       return;
     }
     setDeleteDialogOpen(false);
-    const recipients = (data as Array<{ user_id: string }> | null)?.map((r) => r.user_id) ?? snapshot;
-    for (const uid of recipients) {
-      await createNotification({
-        userId: uid,
-        type: "group_deleted",
-        title: "Gruppo eliminato",
-        message: `Il gruppo "${group.name}" è stato eliminato`,
-        metadata: { group_id: group.id, group_name: group.name },
-      });
-    }
-    toast({ title: "Gruppo eliminato" });
+    // Participants are notified by delete_group_cascade itself (the guard on
+    // notifications refuses client inserts about something that no longer exists).
+    toast({ title: t("nGroupDeletedTitle") });
+    void refreshData("groups", "sessions", "events", "courses");
     navigate("/groups");
   };
 
@@ -168,7 +154,7 @@ const GroupDetails = () => {
     <AppLayout>
       {/* Header */}
       <div className="flex items-center gap-3 mb-4">
-        <button
+        <button aria-label={t("back")}
           onClick={() => navigate("/groups")}
           className="w-10 h-10 rounded-full bg-muted/30 flex items-center justify-center hover:bg-muted/50 transition-colors"
         >
@@ -199,7 +185,7 @@ const GroupDetails = () => {
                 onSelect={() => setDeleteDialogOpen(true)}
               >
                 <Trash2 className="w-4 h-4 mr-2" />
-                Elimina
+                {t("delete")}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -221,18 +207,18 @@ const GroupDetails = () => {
       {/* Action Buttons */}
       <div className="flex gap-3 mt-4">
         {user && !group.is_member && !group.is_pending ? (
-          <Button onClick={handleJoin} className="flex-1 gap-2">
-            <UserPlus className="w-4 h-4" />
+          <Button onClick={handleJoin} disabled={membershipBusy} className="flex-1 gap-2">
+            {membershipBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <UserPlus className="w-4 h-4" />}
             {group.requires_approval ? t("requestEnrollment") : t("join")}
           </Button>
         ) : user && group.is_pending ? (
-          <Button onClick={handleLeave} variant="outline" className="flex-1 gap-2">
-            <Clock className="w-4 h-4" />
+          <Button onClick={handleLeave} variant="outline" disabled={membershipBusy} className="flex-1 gap-2">
+            {membershipBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Clock className="w-4 h-4" />}
             {t("cancelRequest")}
           </Button>
         ) : user && group.is_member && !group.is_owner ? (
-          <Button onClick={handleLeave} variant="outline" className="flex-1 gap-2">
-            <UserMinus className="w-4 h-4" />
+          <Button onClick={handleLeave} variant="outline" disabled={membershipBusy} className="flex-1 gap-2">
+            {membershipBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <UserMinus className="w-4 h-4" />}
             {t("leaveGroup")}
           </Button>
         ) : null}
@@ -269,11 +255,52 @@ const GroupDetails = () => {
         </div>
       )}
 
+      {/* Verified-partner request, owners of schools / diving centers only.
+          Previously buried in Manage > Settings below the save button. */}
+      {group.is_owner && !group.verified && canRequestGroupVerification(group.group_type) && (
+        <div className="mt-4 p-3 rounded-lg bg-primary/5 border border-primary/30">
+          <div className="flex items-start gap-3">
+            <BadgeCheck className="w-5 h-5 text-primary mt-0.5 shrink-0" />
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-medium text-foreground">
+                {group.verification_requested ? t("pendingVerification") : t("partnerBannerTitle")}
+              </p>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                {group.verification_requested ? t("verificationRequestSent") : t("partnerBannerDesc")}
+              </p>
+            </div>
+          </div>
+          {!group.verification_requested && (
+            <Button
+              size="sm"
+              className="w-full mt-3 gap-1.5"
+              onClick={handleRequestVerification}
+              disabled={requestingVerification}
+            >
+              {requestingVerification ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <BadgeCheck className="w-4 h-4" />
+              )}
+              {t("requestVerification")}
+            </Button>
+          )}
+        </div>
+      )}
+
       {/* Description */}
       {group.description && (
         <div className="mt-6">
           <h3 className="text-base font-semibold text-foreground mb-2">{t("groupDescription")}</h3>
           <p className="text-sm text-muted leading-relaxed">{group.description}</p>
+        </div>
+      )}
+
+      {/* Where the group is based (pin set from create/manage) */}
+      {group.latitude != null && group.longitude != null && (
+        <div className="mt-6">
+          <h3 className="text-base font-semibold text-foreground mb-2">{t("groupMainZone")}</h3>
+          <LocationPreview latitude={Number(group.latitude)} longitude={Number(group.longitude)} />
         </div>
       )}
 
@@ -293,12 +320,14 @@ const GroupDetails = () => {
           <div className="flex gap-1">
             <button
               onClick={() => setSessionsView("list")}
+              aria-label={t("listView")}
               className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors ${sessionsView === "list" ? "bg-primary/10 text-primary" : "text-muted-foreground hover:text-foreground"}`}
             >
               <List className="w-4 h-4" />
             </button>
             <button
               onClick={() => setSessionsView("calendar")}
+              aria-label={t("calendarView")}
               className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors ${sessionsView === "calendar" ? "bg-primary/10 text-primary" : "text-muted-foreground hover:text-foreground"}`}
             >
               <CalendarDays className="w-4 h-4" />
@@ -365,8 +394,8 @@ const GroupDetails = () => {
       <DeleteConfirmDialog
         open={deleteDialogOpen}
         onOpenChange={setDeleteDialogOpen}
-        title="Elimina gruppo"
-        description={"Sei sicuro di voler eliminare questo gruppo? I membri verranno rimossi dal gruppo. Le sessioni e i corsi associati non verranno eliminati e rimarranno visibili come contenuti indipendenti. Questa azione è irreversibile."}
+        title={t("deleteGroupTitle")}
+        description={t("deleteGroupDesc")}
         loading={deleting}
         onConfirm={handleDeleteGroup}
       />

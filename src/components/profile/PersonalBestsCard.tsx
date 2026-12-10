@@ -2,7 +2,15 @@ import { useState } from "react";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { Switch } from "@/components/ui/switch";
 import { Input } from "@/components/ui/input";
-import { PersonalBests, formatStaticTime, parseStaticTime, hasAnyPB } from "@/hooks/usePersonalBests";
+import {
+  PersonalBests,
+  formatStaticTime,
+  parseStaticTime,
+  hasAnyPB,
+  isValidPbInput,
+  parsePbNumber,
+} from "@/hooks/usePersonalBests";
+import { useToast } from "@/hooks/use-toast";
 import { ArrowDown, Timer, MoveRight, Plus, Check, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { t } from "@/lib/i18n";
@@ -24,6 +32,7 @@ const disciplines = [
 
 export const PersonalBestsCard = ({ pbs, editable = false, onToggleVisibility, onSaveField }: PersonalBestsCardProps) => {
   const { language } = useLanguage();
+  const { toast } = useToast();
   const hasPBs = hasAnyPB(pbs);
   const [editingKey, setEditingKey] = useState<string | null>(null);
   const [editValue, setEditValue] = useState("");
@@ -48,16 +57,17 @@ export const PersonalBestsCard = ({ pbs, editable = false, onToggleVisibility, o
 
   const confirmEditing = async (key: string, unit: string) => {
     if (!onSaveField) return;
-    setSaving(true);
-    let numericValue: number | null = null;
-    if (editValue.trim()) {
-      if (unit === "time") {
-        numericValue = parseStaticTime(editValue);
-      } else {
-        numericValue = parseFloat(editValue);
-        if (isNaN(numericValue)) numericValue = null;
-      }
+    // Junk used to save as null, silently wiping the existing record.
+    if (!isValidPbInput(editValue, unit)) {
+      toast({
+        title: t("error"),
+        description: unit === "time" ? t("pbInvalidTime") : t("pbInvalidNumber"),
+        variant: "destructive",
+      });
+      return;
     }
+    setSaving(true);
+    const numericValue = unit === "time" ? parseStaticTime(editValue) : parsePbNumber(editValue);
     await onSaveField(key, numericValue);
     setSaving(false);
     setEditingKey(null);
@@ -112,14 +122,14 @@ export const PersonalBestsCard = ({ pbs, editable = false, onToggleVisibility, o
                 <span className="text-xs text-[hsl(var(--card-muted))] w-8 text-center">
                   {unit === "time" ? "m:ss" : "m"}
                 </span>
-                <button
+                <button aria-label={t("save")}
                   onClick={() => confirmEditing(key, unit)}
                   disabled={saving}
                   className="w-7 h-7 rounded-full bg-primary flex items-center justify-center flex-shrink-0"
                 >
                   <Check className="w-3.5 h-3.5 text-primary-foreground" />
                 </button>
-                <button
+                <button aria-label={t("cancel")}
                   onClick={cancelEditing}
                   className="w-7 h-7 rounded-full bg-[hsl(var(--badge-blue-bg))] flex items-center justify-center flex-shrink-0"
                 >

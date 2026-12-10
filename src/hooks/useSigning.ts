@@ -3,6 +3,15 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 
+/** RPC error codes from the signing functions, as messages a person can act on. */
+const signingError = (message: string): Error => {
+  if (message.includes("session_not_started")) return new Error(t("rdSignNotStarted"));
+  if (message.includes("register_not_closed")) return new Error(t("liSignAfterClose"));
+  if (message.includes("not_authorized") || message.includes("not_assigned_responsible"))
+    return new Error(t("signErrNotInstructor"));
+  return new Error(message);
+};
+
 const reauth = async (email: string, password: string) => {
   const { error } = await supabase.auth.signInWithPassword({ email, password });
   if (error) throw new Error(t("pwdBad"));
@@ -21,7 +30,7 @@ export const useSignLibrettiGroup = (registerId?: string) => {
         _register_id: registerId!,
         _group_id: groupId,
       });
-      if (error) throw new Error(error.message);
+      if (error) throw signingError(error.message);
       return data as unknown as number;
     },
     onSuccess: () => {
@@ -54,9 +63,7 @@ export const useSignParticipants = (registerId?: string) => {
         _participant_ids: participantIds,
       });
       if (error) {
-        if (error.message.includes("session_not_started")) throw new Error(t("rdSignNotStarted"));
-        if (error.message.includes("not_authorized")) throw new Error(t("signErrNotInstructor"));
-        throw new Error(error.message);
+        throw signingError(error.message);
       }
       return (data ?? 0) as number;
     },

@@ -29,7 +29,7 @@ const CertificationRejectedEmail = ({ recipientName, reason }: Props) => (
           • Verifica che il nome corrisponda al tuo profilo<br/>
           • Includi un documento valido e non scaduto
         </Text>
-        <Button style={button} href={`${SITE_URL}/settings`}>Riprova</Button>
+        <Button style={button} href={`${SITE_URL}/certifications`}>Riprova</Button>
         <Text style={footer}>— Il team Apnea Mate</Text>
       </Container>
     </Body>

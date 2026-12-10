@@ -1,5 +1,6 @@
 import { t } from "@/lib/i18n";
 import { ChevronRight } from "lucide-react";
+import { memberCount } from "@/lib/memberCount";
 
 interface Member {
   id: string;
@@ -69,7 +70,7 @@ export const GroupMembersSection = ({ members, totalCount, onViewAll }: GroupMem
         </div>
 
         <p className="text-sm text-muted mt-3">
-          {totalCount} {t("members")}
+          {memberCount(totalCount)}
         </p>
       </div>
     </div>

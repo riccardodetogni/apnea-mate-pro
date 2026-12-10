@@ -1,7 +1,9 @@
 import { useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { refreshData } from "@/lib/refreshData";
 import { useAuth } from "@/contexts/AuthContext";
+import { uniqueChannel } from "@/lib/realtime";
 
 export interface MyParticipation {
   id: string;
@@ -166,7 +168,7 @@ export const useMyParticipations = () => {
     if (!user) return;
 
     const channel = supabase
-      .channel("my-participations")
+      .channel(uniqueChannel("my-participations"))
       .on("postgres_changes", { event: "*", schema: "public", table: "session_participants" }, () => {
         queryClient.invalidateQueries({ queryKey: ["my-participations"] });
       })
@@ -190,6 +192,7 @@ export const useMyParticipations = () => {
     if (!error && (!data || data.length === 0)) {
       return { error: new Error("No active participation to cancel") };
     }
+    if (!error) void refreshData("sessions");
     return { error };
   };
 

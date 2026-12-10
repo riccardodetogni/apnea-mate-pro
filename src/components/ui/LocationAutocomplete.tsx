@@ -31,6 +31,11 @@ interface LocationAutocompleteProps {
   onCoordinatesChange?: (lat: number | null, lng: number | null) => void;
   placeholder?: string;
   id?: string;
+  /**
+   * Report every keystroke through `onChange`, not only a picked suggestion.
+   * For fields that accept a free description (a group's "main zone").
+   */
+  allowFreeText?: boolean;
 }
 
 // Build a short, specific label. Nominatim often returns no city/town for
@@ -72,21 +77,28 @@ export const LocationAutocomplete = ({
   onCoordinatesChange,
   placeholder = "Milano, Lombardia",
   id = "location",
+  allowFreeText = false,
 }: LocationAutocompleteProps) => {
   const [query, setQuery] = useState(value);
   const [results, setResults] = useState<NominatimResult[]>([]);
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  // Last text that came from outside or from a picked suggestion: no lookup for it.
+  const settledRef = useRef(value);
 
   // Sync external value changes
   useEffect(() => {
-    setQuery(value);
+    setQuery((current) => {
+      if (current === value) return current;
+      settledRef.current = value;
+      return value;
+    });
   }, [value]);
 
   // Debounced search
   useEffect(() => {
-    if (query.length < 3 || query === value) {
+    if (query.length < 3 || query === settledRef.current) {
       setResults([]);
       return;
     }
@@ -106,7 +118,7 @@ export const LocationAutocomplete = ({
       }
     }, 300);
     return () => clearTimeout(timer);
-  }, [query, value]);
+  }, [query]);
 
   // Close on click outside
   useEffect(() => {
@@ -121,6 +133,7 @@ export const LocationAutocomplete = ({
 
   const handleSelect = (result: NominatimResult) => {
     const formatted = formatResult(result);
+    settledRef.current = formatted;
     setQuery(formatted);
     onChange(formatted);
     if (onCoordinatesChange) {
@@ -146,9 +159,8 @@ export const LocationAutocomplete = ({
         value={query}
         onChange={(e) => {
           setQuery(e.target.value);
-          if (e.target.value !== value) {
-            // Don't call onChange until selection
-          }
+          // Without allowFreeText the value only changes when a suggestion is picked.
+          if (allowFreeText) onChange(e.target.value);
         }}
         onFocus={() => {
           if (results.length > 0) setOpen(true);

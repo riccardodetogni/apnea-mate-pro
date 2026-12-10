@@ -1,40 +1,23 @@
-import { format } from "date-fns";
-import { it } from "date-fns/locale";
-
-/**
- * Format a date range in short Italian form, always keeping the starting
- * month (and year) visible when the range spans more than one month/year.
- */
-export const formatDateRange = (
-  startInput: string | Date,
-  endInput: string | Date
-): string => {
-  const start = startInput instanceof Date ? startInput : new Date(startInput);
-  const end = endInput instanceof Date ? endInput : new Date(endInput);
-  const opts = { locale: it } as const;
-
-  const sameYear = start.getFullYear() === end.getFullYear();
-  const sameMonth = sameYear && start.getMonth() === end.getMonth();
-  const sameDay = sameMonth && start.getDate() === end.getDate();
-
-  if (sameDay) return format(start, "d MMM yyyy", opts);
-  if (sameMonth) return `${format(start, "d", opts)}–${format(end, "d MMM yyyy", opts)}`;
-  if (sameYear) return `${format(start, "d MMM", opts)} – ${format(end, "d MMM yyyy", opts)}`;
-  return `${format(start, "d MMM yyyy", opts)} – ${format(end, "d MMM yyyy", opts)}`;
-};
-
 /**
  * Format a person's display name from a profile-like object.
  * Falls back to the provided fallback string when both name parts are empty.
  * Avoids duplicating the surname when `name` already contains the full name
  * (legacy profiles stored "Mario Rossi" in `name` and "Rossi" in `last_name`).
  */
+const looksLikeEmail = (s: string) => /\S+@\S+\.\S+/.test(s);
+
 export const fullName = (
   p?: { name?: string | null; last_name?: string | null } | null,
   fallback = ""
 ): string => {
-  const first = (p?.name ?? "").trim();
-  const last = (p?.last_name ?? "").trim();
+  // Some older profiles carry the sign-up email as their name. Never show it:
+  // it would publish the address to every user (directory, cards, chats).
+  const clean = (v?: string | null) => {
+    const x = (v ?? "").trim();
+    return looksLikeEmail(x) ? "" : x;
+  };
+  const first = clean(p?.name);
+  const last = clean(p?.last_name);
   if (!last) return first || fallback;
   if (!first) return last || fallback;
   if (first.toLowerCase().endsWith(last.toLowerCase())) return first;
@@ -65,3 +48,30 @@ export const brevettoLabel = (
   return [agency, level, num ? `n. ${num}` : ""].filter(Boolean).join(" · ");
 };
 
+
+/**
+ * profiles.freediving_since holds the year someone started. Valid only as a
+ * plausible year: "5" typed into the old "how long?" field showed "2021 years".
+ */
+export const isValidFreedivingYear = (v: string | number | null | undefined): boolean => {
+  const str = String(v ?? "").trim();
+  if (!/^\d{4}$/.test(str)) return false;
+  const n = parseInt(str, 10);
+  return n >= 1950 && n <= new Date().getFullYear();
+};
+
+/** Years of freediving for display, or null when the stored year is not plausible. */
+export const yearsFreediving = (since: number | null | undefined): number | null =>
+  isValidFreedivingYear(since) ? Math.max(0, new Date().getFullYear() - (since as number)) : null;
+
+/**
+ * YYYY-MM-DD in the device's time zone. toISOString() is UTC, which in Italy
+ * gives yesterday's date until 01:00/02:00: forms then defaulted to, and
+ * allowed, the previous day, and EditSession re-saved sessions a day early.
+ */
+export const localISODate = (d: Date = new Date()): string => {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+};

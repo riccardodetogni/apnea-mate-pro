@@ -1,5 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import { getLocale } from "@/lib/i18n";
+import { saveAndShareFile } from "@/lib/platform";
 
 export type LogbookPdfType =
   | "dive_log_single"
@@ -27,40 +28,36 @@ export async function downloadLogbookPdf(req: LogbookPdfRequest): Promise<void> 
   // server-side regardless of what we send.
   const locale = getLocale() === "en-GB" || getLocale() === "en-US" ? "en" : "it";
 
-  const projectRef = import.meta.env.VITE_SUPABASE_PROJECT_ID as string;
-  const url = `https://${projectRef}.supabase.co/functions/v1/generate-logbook-pdf`;
-
-  const res = await fetch(url, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify({
+  // functions.invoke resolves the project URL from the configured client instead
+  // of rebuilding it from an env var, so this keeps working if the ref changes.
+  const { data, error } = await supabase.functions.invoke("generate-logbook-pdf", {
+    body: {
       type: req.type,
       id: req.id,
       group_id: req.group_id,
       locale,
-    }),
+    },
   });
 
-  if (!res.ok) {
-    let msg = `http_${res.status}`;
+  if (error) {
+    // The function returns { error } JSON on failure; surface that if present.
+    const ctx = error as { context?: Response };
+    let msg = error.message;
     try {
-      const j = await res.json();
-      msg = j.error ?? msg;
-    } catch { /* ignore */ }
+      const j = await ctx.context?.clone().json();
+      if (j?.error) msg = j.error;
+    } catch { /* not JSON */ }
     throw new Error(msg);
   }
 
-  const blob = await res.blob();
-  const objectUrl = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = objectUrl;
-  a.download = req.filename ?? "logbook.pdf";
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  // Revoke on next tick so the download starts reliably on iOS Safari.
-  setTimeout(() => URL.revokeObjectURL(objectUrl), 2000);
+  const blob =
+    data instanceof Blob ? data : new Blob([data as BlobPart], { type: "application/pdf" });
+
+  // On native, <a download> is silently ignored by WKWebView — the export just
+  // never appears. saveAndShareFile writes to the cache dir and opens the share
+  // sheet instead; on web it keeps the original download behaviour.
+  await saveAndShareFile(blob, req.filename ?? "logbook.pdf", {
+    title: req.filename ?? "Logbook",
+    mimeType: "application/pdf",
+  });
 }

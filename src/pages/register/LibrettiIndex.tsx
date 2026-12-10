@@ -15,10 +15,12 @@ const timeLabel = (iso: string) =>
 
 const GroupCard = ({
   g,
+  registerClosed,
   onSign,
   onRemind,
 }: {
   g: LibrettoGroup;
+  registerClosed: boolean;
   onSign: () => void;
   onRemind: () => void;
 }) => {
@@ -47,6 +49,10 @@ const GroupCard = ({
 
       {empty ? (
         <p className="text-xs text-[hsl(var(--card-muted))] mt-3">{t("liNoMembers")}</p>
+      ) : !fullySigned && !registerClosed ? (
+        // Closing copies end time and depth into the libretti; signing first
+        // locked them without those fields.
+        <p className="text-xs text-[hsl(var(--card-muted))] mt-3">{t("liSignAfterClose")}</p>
       ) : !fullySigned ? (
         <div className="mt-3">
           {g.is_current_user ? (
@@ -136,6 +142,7 @@ const LibrettiIndex = () => {
             <GroupCard
               key={g.responsible_id}
               g={g}
+              registerClosed={reg?.status === "chiuso"}
               onSign={() => navigate(`/registro/${id}/libretti/${g.responsible_id}`)}
               onRemind={async () => {
                 const { error } = await createNotification({

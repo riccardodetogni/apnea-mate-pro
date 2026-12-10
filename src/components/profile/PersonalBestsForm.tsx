@@ -6,7 +6,13 @@ import { Switch } from "@/components/ui/switch";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useToast } from "@/hooks/use-toast";
 import { t } from "@/lib/i18n";
-import { PersonalBests, formatStaticTime, parseStaticTime } from "@/hooks/usePersonalBests";
+import {
+  PersonalBests,
+  formatStaticTime,
+  parseStaticTime,
+  isValidPbInput,
+  parsePbNumber,
+} from "@/hooks/usePersonalBests";
 import { ArrowDown, Timer, MoveRight, Loader2, Save } from "lucide-react";
 
 interface PersonalBestsFormProps {
@@ -55,14 +61,25 @@ export const PersonalBestsForm = ({ personalBests, onSave, compact = false }: Pe
   };
 
   const handleSave = async () => {
+    // Junk ("abc") used to be dropped without a word and the step moved on.
+    const invalid = fields.find(({ key, unit }) => !isValidPbInput(values[key as keyof typeof values] ?? "", unit));
+    if (invalid) {
+      toast({
+        title: language === "it" ? invalid.labelIt : invalid.labelEn,
+        description: invalid.unit === "time" ? t("pbInvalidTime") : t("pbInvalidNumber"),
+        variant: "destructive",
+      });
+      return;
+    }
+
     setSaving(true);
 
     const payload: any = {
-      max_depth_cwt: values.max_depth_cwt ? parseFloat(values.max_depth_cwt) : null,
+      max_depth_cwt: parsePbNumber(values.max_depth_cwt),
       max_static_sta: parseStaticTime(values.max_static_sta),
-      max_dynamic_dyn: values.max_dynamic_dyn ? parseFloat(values.max_dynamic_dyn) : null,
-      max_dynamic_dnf: values.max_dynamic_dnf ? parseFloat(values.max_dynamic_dnf) : null,
-      max_fim: values.max_fim ? parseFloat(values.max_fim) : null,
+      max_dynamic_dyn: parsePbNumber(values.max_dynamic_dyn),
+      max_dynamic_dnf: parsePbNumber(values.max_dynamic_dnf),
+      max_fim: parsePbNumber(values.max_fim),
       show_on_profile: showOnProfile,
     };
 

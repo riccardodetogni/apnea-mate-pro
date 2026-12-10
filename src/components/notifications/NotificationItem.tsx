@@ -8,13 +8,17 @@ import {
   Shield,
   GraduationCap,
   CalendarDays,
+  CalendarPlus,
   PenSquare,
   FilePlus,
   Lock,
+  CalendarClock,
+  Dumbbell,
 
 } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
-import { it } from "date-fns/locale";
+import { enGB, it } from "date-fns/locale";
+import { isEnglish, notificationText } from "@/lib/notificationText";
 import { cn } from "@/lib/utils";
 import type { Notification } from "@/hooks/useNotifications";
 
@@ -31,6 +35,7 @@ const iconMap = {
   group_join_request: { icon: Users, color: "text-blue-500" },
   group_request_approved: { icon: Check, color: "text-green-500" },
   group_verification_request: { icon: Shield, color: "text-amber-500" },
+  group_verification_rejected: { icon: X, color: "text-red-500" },
   new_follower: { icon: Heart, color: "text-pink-500" },
   course_join_request: { icon: GraduationCap, color: "text-blue-500" },
   course_request_approved: { icon: Check, color: "text-green-500" },
@@ -43,18 +48,27 @@ const iconMap = {
   dive_log_signed: { icon: PenSquare, color: "text-green-500" },
   dive_log_created: { icon: FilePlus, color: "text-blue-500" },
   register_closed: { icon: Lock, color: "text-amber-500" },
+  group_activity_published: { icon: CalendarPlus, color: "text-primary" },
+  group_member_joined: { icon: UserPlus, color: "text-green-500" },
+  session_rescheduled: { icon: CalendarClock, color: "text-amber-500" },
+  event_rescheduled: { icon: CalendarClock, color: "text-amber-500" },
+  course_rescheduled: { icon: CalendarClock, color: "text-amber-500" },
+  training_shared: { icon: Dumbbell, color: "text-primary" },
 
 };
 
 export const NotificationItem = ({ notification, onClick }: NotificationItemProps) => {
-  const { icon: Icon, color } = iconMap[notification.type] || { 
-    icon: UserPlus, 
-    color: "text-muted-foreground" 
-  };
+  const notice = (notification.metadata as Record<string, unknown> | null)?.notice;
+  const { icon: Icon, color } =
+    notice === "rejected"
+      ? { icon: X, color: "text-red-500" }
+      : iconMap[notification.type as keyof typeof iconMap] || { icon: UserPlus, color: "text-muted-foreground" };
+
+  const { title, message } = notificationText(notification);
 
   const timeAgo = formatDistanceToNow(new Date(notification.created_at), {
     addSuffix: true,
-    locale: it,
+    locale: isEnglish() ? enGB : it,
   });
 
   return (
@@ -80,14 +94,14 @@ export const NotificationItem = ({ notification, onClick }: NotificationItemProp
             "text-sm line-clamp-1",
             !notification.read ? "font-semibold" : "font-medium"
           )}>
-            {notification.title}
+            {title}
           </h4>
           {!notification.read && (
             <span className="w-2 h-2 rounded-full bg-primary shrink-0 mt-1.5" />
           )}
         </div>
         <p className="text-sm text-muted-foreground line-clamp-2 mt-0.5">
-          {notification.message}
+          {message}
         </p>
         <span className="text-xs text-muted-foreground mt-1 block">
           {timeAgo}

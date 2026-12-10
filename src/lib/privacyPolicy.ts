@@ -172,6 +172,19 @@ const it = (): PrivacyPolicy => ({
         { label: "Art. 22 — Decisioni automatizzate e profilazione", body: "diritto di non essere sottoposto a una decisione basata unicamente sul trattamento automatizzato, compresa la profilazione, che produca effetti giuridici che lo riguardano o che incida in modo analogo significativamente sulla sua persona." },
       ],
     },
+    {
+      // Apple 5.1.1(v) and Google Play both require account deletion to be
+      // initiable in-app, and Play's Data safety form wants a public URL that
+      // explains it. This section is that URL: https://apneamate.com/privacy
+      number: "11",
+      title: "Come eliminare il proprio account",
+      paragraphs: [
+        "L'utente puo eliminare il proprio account in qualsiasi momento direttamente dall'app: Profilo > Elimina account. L'operazione e definitiva e non richiede alcuna richiesta scritta.",
+        "Con l'eliminazione vengono cancellati profilo, messaggi, iscrizioni a sessioni, eventi, corsi e gruppi, certificazioni caricate e dati di allenamento.",
+        "Le immersioni gia registrate e controfirmate nei registri delle immersioni di scuole e centri vengono conservate in forma anonima: tali registrazioni fanno parte della documentazione che il centro e tenuto a conservare e attestano anche l'attivita dell'istruttore che le ha controfirmate, quindi non possono essere rimosse senza compromettere i registri di soggetti terzi.",
+        "In alternativa, o per richiedere assistenza, e possibile scrivere agli indirizzi indicati nella presente informativa.",
+      ],
+    },
   ],
 });
 
@@ -308,6 +321,16 @@ const en = (): PrivacyPolicy => ({
         { label: "Art. 20 — Right to data portability", body: "the right to receive personal data provided to a Controller in a structured, commonly used and machine-readable format and to transmit those data to another controller without hindrance, including obtaining, where technically feasible, their direct transmission." },
         { label: "Art. 21 — Right to object", body: "the right to object at any time, on grounds relating to the data subject's particular situation, to processing of personal data concerning him or her under art. 6(1)(e) or (f)." },
         { label: "Art. 22 — Automated decision-making and profiling", body: "the right not to be subject to a decision based solely on automated processing, including profiling, which produces legal effects concerning the data subject or similarly significantly affects him or her." },
+      ],
+    },
+    {
+      number: "11",
+      title: "How to delete your account",
+      paragraphs: [
+        "You can delete your account at any time directly in the app: Profile > Delete account. The action is permanent and requires no written request.",
+        "Deletion removes your profile, messages, sign-ups to sessions, events, courses and groups, uploaded certifications, and training data.",
+        "Dives already recorded and countersigned in a school's or centre's dive register are retained in anonymised form: those records form part of the documentation the centre is required to keep and also attest to the activity of the countersigning instructor, so they cannot be removed without compromising third parties' records.",
+        "Alternatively, or to request assistance, you can write to the addresses given in this notice.",
       ],
     },
   ],
