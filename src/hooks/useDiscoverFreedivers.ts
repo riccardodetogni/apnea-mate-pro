@@ -3,6 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { followUser, unfollowUser } from "@/lib/follows";
 import { useUserLocation, calculateDistance } from "@/hooks/useUserLocation";
+import { t, mapSessionType } from "@/lib/i18n";
 import type { Database } from "@/integrations/supabase/types";
 
 type AppRole = Database["public"]["Enums"]["app_role"];
@@ -31,16 +32,23 @@ const WEIGHTS = {
   recentActivityBonus: 10, // Created session in last 30 days
 };
 
-// Activity type labels
-const activityLabels: Record<string, string> = {
-  "deep_pool_session": "Piscina profonda",
-  "sea_trip": "Uscite mare",
-  "static_session": "Statica",
-  "dynamic_session": "Dinamica",
-  "pool_training": "Piscina",
-  "depth_training": "Profondità",
-  "recreational": "Ricreativo",
-};
+// PostgREST takes `.in()` filters in the URL, so one request with every
+// candidate id (~900 on prod) is rejected with HTTP 400 (URL too long).
+// Ask in batches instead and merge the rows.
+const IN_CHUNK = 100;
+
+async function selectInChunks<T>(
+  ids: string[],
+  query: (chunk: string[]) => PromiseLike<{ data: T[] | null; error: unknown }>,
+): Promise<T[]> {
+  const chunks: string[][] = [];
+  for (let i = 0; i < ids.length; i += IN_CHUNK) chunks.push(ids.slice(i, i + IN_CHUNK));
+  const results = await Promise.all(chunks.map(query));
+  return results.flatMap(({ data, error }) => {
+    if (error) console.error("Discover batch query failed:", error);
+    return data ?? [];
+  });
+}
 
 export const useDiscoverFreedivers = () => {
   const { user } = useAuth();
@@ -95,13 +103,12 @@ export const useDiscoverFreedivers = () => {
       const candidateUserIds = candidates.map(c => c.user_id);
 
       // 3. Get user roles for candidates
-      const { data: rolesData } = await supabase
-        .from("user_roles")
-        .select("user_id, role")
-        .in("user_id", candidateUserIds);
+      const rolesData = await selectInChunks(candidateUserIds, (chunk) =>
+        supabase.from("user_roles").select("user_id, role").in("user_id", chunk),
+      );
 
       const rolesMap = new Map<string, AppRole>(
-        (rolesData || []).map(r => [r.user_id, r.role])
+        rolesData.map(r => [r.user_id, r.role])
       );
 
       // 4. Get current user's groups for shared group scoring
@@ -114,15 +121,17 @@ export const useDiscoverFreedivers = () => {
       const myGroupIds = new Set((myGroupsData || []).map(g => g.group_id));
 
       // 5. Get group memberships for candidates
-      const { data: candidateGroupsData } = await supabase
-        .from("group_members")
-        .select("user_id, group_id")
-        .in("user_id", candidateUserIds)
-        .eq("status", "approved");
+      const candidateGroupsData = await selectInChunks(candidateUserIds, (chunk) =>
+        supabase
+          .from("group_members")
+          .select("user_id, group_id")
+          .in("user_id", chunk)
+          .eq("status", "approved"),
+      );
 
       // Count shared groups per user
       const sharedGroupsCount = new Map<string, number>();
-      (candidateGroupsData || []).forEach(gm => {
+      candidateGroupsData.forEach(gm => {
         if (myGroupIds.has(gm.group_id)) {
           sharedGroupsCount.set(
             gm.user_id,
@@ -135,17 +144,19 @@ export const useDiscoverFreedivers = () => {
       const thirtyDaysAgo = new Date();
       thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
 
-      const { data: sessionsData } = await supabase
-        .from("sessions")
-        .select("creator_id, session_type")
-        .in("creator_id", candidateUserIds)
-        .gte("created_at", thirtyDaysAgo.toISOString());
+      const sessionsData = await selectInChunks(candidateUserIds, (chunk) =>
+        supabase
+          .from("sessions")
+          .select("creator_id, session_type")
+          .in("creator_id", chunk)
+          .gte("created_at", thirtyDaysAgo.toISOString()),
+      );
 
       // Build activity map
       const activityMap = new Map<string, Map<string, number>>();
       const recentlyActiveUsers = new Set<string>();
       
-      (sessionsData || []).forEach(s => {
+      sessionsData.forEach(s => {
         recentlyActiveUsers.add(s.creator_id);
         if (!activityMap.has(s.creator_id)) {
           activityMap.set(s.creator_id, new Map());
@@ -160,7 +171,7 @@ export const useDiscoverFreedivers = () => {
         const role = rolesMap.get(profile.user_id) || null;
         
         // Distance scoring
-        let distanceKm: number | null = null;
+        const distanceKm: number | null = null;
         // Note: profiles don't have lat/lon, so we skip geo-scoring for now
         // In a production app, you might geocode the location string or store coordinates
         
@@ -182,12 +193,12 @@ export const useDiscoverFreedivers = () => {
 
         // Generate activity summary
         const userActivity = activityMap.get(profile.user_id);
-        let activitySummary = "Apneista";
+        let activitySummary = t("freediver");
         if (userActivity && userActivity.size > 0) {
           const sorted = Array.from(userActivity.entries())
             .sort((a, b) => b[1] - a[1])
             .slice(0, 2)
-            .map(([type]) => activityLabels[type] || type);
+            .map(([type]) => mapSessionType(type));
           if (sorted.length > 0) {
             activitySummary = sorted.join(", ");
           }
