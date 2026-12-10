@@ -36,6 +36,13 @@
       "when": 1796932746050,
       "tag": "0004_prod_catchup_03b_functions",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796932785063,
+      "tag": "0005_prod_catchup_04_triggers_policies",
+      "breakpoints": true
     }
   ]
 }
