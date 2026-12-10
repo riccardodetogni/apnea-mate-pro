@@ -15,6 +15,13 @@
       "when": 1796931060976,
       "tag": "0001_prod_catchup_01_extensions_enums",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796932137147,
+      "tag": "0002_prod_catchup_02_tables_columns",
+      "breakpoints": true
     }
   ]
 }

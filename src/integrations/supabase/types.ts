@@ -263,6 +263,46 @@ export type Database = {
           },
         ]
       }
+      device_push_tokens: {
+        Row: {
+          app_version: string | null
+          created_at: string
+          device_id: string | null
+          id: string
+          last_seen_at: string
+          locale: string | null
+          platform: string
+          revoked_at: string | null
+          token: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          app_version?: string | null
+          created_at?: string
+          device_id?: string | null
+          id?: string
+          last_seen_at?: string
+          locale?: string | null
+          platform: string
+          revoked_at?: string | null
+          token: string
+          user_id: string
+        }
+        Update: {
+          app_version?: string | null
+          created_at?: string
+          device_id?: string | null
+          id?: string
+          last_seen_at?: string
+          locale?: string | null
+          platform?: string
+          revoked_at?: string | null
+          token?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       dive_log_signature_requests: {
         Row: {
           created_at: string
@@ -311,7 +351,7 @@ export type Database = {
           method: string
           requested_at: string | null
           verifier_brevetto_label: string | null
-          verifier_user_id: string
+          verifier_user_id: string | null
         }
         ComputedFields: never
         Insert: {
@@ -322,7 +362,7 @@ export type Database = {
           method?: string
           requested_at?: string | null
           verifier_brevetto_label?: string | null
-          verifier_user_id: string
+          verifier_user_id?: string | null
         }
         Update: {
           created_at?: string
@@ -332,7 +372,7 @@ export type Database = {
           method?: string
           requested_at?: string | null
           verifier_brevetto_label?: string | null
-          verifier_user_id?: string
+          verifier_user_id?: string | null
         }
         Relationships: [
           {
@@ -365,7 +405,7 @@ export type Database = {
           spot_label: string | null
           start_time: string | null
           updated_at: string
-          user_id: string
+          user_id: string | null
           verification_status: string
         }
         ComputedFields: never
@@ -389,7 +429,7 @@ export type Database = {
           spot_label?: string | null
           start_time?: string | null
           updated_at?: string
-          user_id: string
+          user_id?: string | null
           verification_status?: string
         }
         Update: {
@@ -412,7 +452,7 @@ export type Database = {
           spot_label?: string | null
           start_time?: string | null
           updated_at?: string
-          user_id?: string
+          user_id?: string | null
           verification_status?: string
         }
         Relationships: [
@@ -443,6 +483,7 @@ export type Database = {
           guest_birthplace: string | null
           guest_name: string | null
           id: string
+          reached_depth_m: number | null
           register_id: string
           user_id: string | null
         }
@@ -457,6 +498,7 @@ export type Database = {
           guest_birthplace?: string | null
           guest_name?: string | null
           id?: string
+          reached_depth_m?: number | null
           register_id: string
           user_id?: string | null
         }
@@ -470,6 +512,7 @@ export type Database = {
           guest_birthplace?: string | null
           guest_name?: string | null
           id?: string
+          reached_depth_m?: number | null
           register_id?: string
           user_id?: string | null
         }
@@ -502,7 +545,7 @@ export type Database = {
           brevetto_label: string | null
           created_at: string
           id: string
-          instructor_user_id: string
+          instructor_user_id: string | null
           is_school: boolean
           register_id: string
         }
@@ -511,7 +554,7 @@ export type Database = {
           brevetto_label?: string | null
           created_at?: string
           id?: string
-          instructor_user_id: string
+          instructor_user_id?: string | null
           is_school?: boolean
           register_id: string
         }
@@ -519,7 +562,7 @@ export type Database = {
           brevetto_label?: string | null
           created_at?: string
           id?: string
-          instructor_user_id?: string
+          instructor_user_id?: string | null
           is_school?: boolean
           register_id?: string
         }
@@ -538,7 +581,7 @@ export type Database = {
           center_label: string | null
           closed_at: string | null
           created_at: string
-          created_by: string
+          created_by: string | null
           end_time: string | null
           event_id: string | null
           id: string
@@ -562,7 +605,7 @@ export type Database = {
           center_label?: string | null
           closed_at?: string | null
           created_at?: string
-          created_by: string
+          created_by?: string | null
           end_time?: string | null
           event_id?: string | null
           id?: string
@@ -585,7 +628,7 @@ export type Database = {
           center_label?: string | null
           closed_at?: string | null
           created_at?: string
-          created_by?: string
+          created_by?: string | null
           end_time?: string | null
           event_id?: string | null
           id?: string
@@ -1267,9 +1310,11 @@ export type Database = {
           avatar_url: string | null
           bio: string | null
           birth_date: string | null
+          birth_place: string | null
           created_at: string
           email: string
           email_notify_chat: boolean
+          email_notify_group_activity: boolean
           freediving_since: number | null
           has_insurance: boolean
           id: string
@@ -1279,6 +1324,11 @@ export type Database = {
           location: string | null
           marketing_consent: boolean
           name: string
+          preferred_language: string
+          preferred_language_chosen: boolean
+          push_enabled: boolean
+          push_notify_chat: boolean
+          push_notify_social: boolean
           search_visibility: boolean
           updated_at: string
           user_id: string
@@ -1288,9 +1338,11 @@ export type Database = {
           avatar_url?: string | null
           bio?: string | null
           birth_date?: string | null
+          birth_place?: string | null
           created_at?: string
           email: string
           email_notify_chat?: boolean
+          email_notify_group_activity?: boolean
           freediving_since?: number | null
           has_insurance?: boolean
           id?: string
@@ -1300,6 +1352,11 @@ export type Database = {
           location?: string | null
           marketing_consent?: boolean
           name: string
+          preferred_language?: string
+          preferred_language_chosen?: boolean
+          push_enabled?: boolean
+          push_notify_chat?: boolean
+          push_notify_social?: boolean
           search_visibility?: boolean
           updated_at?: string
           user_id: string
@@ -1308,9 +1365,11 @@ export type Database = {
           avatar_url?: string | null
           bio?: string | null
           birth_date?: string | null
+          birth_place?: string | null
           created_at?: string
           email?: string
           email_notify_chat?: boolean
+          email_notify_group_activity?: boolean
           freediving_since?: number | null
           has_insurance?: boolean
           id?: string
@@ -1320,9 +1379,48 @@ export type Database = {
           location?: string | null
           marketing_consent?: boolean
           name?: string
+          preferred_language?: string
+          preferred_language_chosen?: boolean
+          push_enabled?: boolean
+          push_notify_chat?: boolean
+          push_notify_social?: boolean
           search_visibility?: boolean
           updated_at?: string
           user_id?: string
+        }
+        Relationships: []
+      }
+      push_send_log: {
+        Row: {
+          created_at: string
+          error_message: string | null
+          id: string
+          notification_id: string | null
+          provider_message_id: string | null
+          status: string
+          token_id: string | null
+          user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          error_message?: string | null
+          id?: string
+          notification_id?: string | null
+          provider_message_id?: string | null
+          status: string
+          token_id?: string | null
+          user_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          error_message?: string | null
+          id?: string
+          notification_id?: string | null
+          provider_message_id?: string | null
+          status?: string
+          token_id?: string | null
+          user_id?: string | null
         }
         Relationships: []
       }
@@ -1639,6 +1737,152 @@ export type Database = {
           user_id?: string
         }
         Relationships: []
+      }
+      training_profiles: {
+        Row: {
+          disclaimer_accepted_at: string | null
+          personal_best_at: string | null
+          personal_best_seconds: number | null
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          disclaimer_accepted_at?: string | null
+          personal_best_at?: string | null
+          personal_best_seconds?: number | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          disclaimer_accepted_at?: string | null
+          personal_best_at?: string | null
+          personal_best_seconds?: number | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      training_sessions: {
+        Row: {
+          completed: boolean
+          created_at: string
+          difficulty: string | null
+          ended_at: string | null
+          first_contraction_seconds: number | null
+          id: string
+          max_hold_seconds: number | null
+          mode: string
+          notes: string | null
+          personal_best_seconds: number | null
+          planned: NonNullable<Json>
+          rating: number | null
+          rounds: NonNullable<Json>
+          share_id: string | null
+          started_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          completed?: boolean
+          created_at?: string
+          difficulty?: string | null
+          ended_at?: string | null
+          first_contraction_seconds?: number | null
+          id?: string
+          max_hold_seconds?: number | null
+          mode: string
+          notes?: string | null
+          personal_best_seconds?: number | null
+          planned?: NonNullable<Json>
+          rating?: number | null
+          rounds?: NonNullable<Json>
+          share_id?: string | null
+          started_at: string
+          user_id: string
+        }
+        Update: {
+          completed?: boolean
+          created_at?: string
+          difficulty?: string | null
+          ended_at?: string | null
+          first_contraction_seconds?: number | null
+          id?: string
+          max_hold_seconds?: number | null
+          mode?: string
+          notes?: string | null
+          personal_best_seconds?: number | null
+          planned?: NonNullable<Json>
+          rating?: number | null
+          rounds?: NonNullable<Json>
+          share_id?: string | null
+          started_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "training_sessions_share_id_fkey"
+            columns: ["share_id"]
+            isOneToOne: false
+            referencedRelation: "training_shares"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      training_shares: {
+        Row: {
+          author_id: string
+          config: NonNullable<Json>
+          created_at: string
+          custom_rows: Json | null
+          group_id: string
+          id: string
+          mode: string
+          note: string | null
+          steps: NonNullable<Json>
+          title: string
+        }
+        ComputedFields: never
+        Insert: {
+          author_id: string
+          config?: NonNullable<Json>
+          created_at?: string
+          custom_rows?: Json | null
+          group_id: string
+          id?: string
+          mode: string
+          note?: string | null
+          steps?: NonNullable<Json>
+          title: string
+        }
+        Update: {
+          author_id?: string
+          config?: NonNullable<Json>
+          created_at?: string
+          custom_rows?: Json | null
+          group_id?: string
+          id?: string
+          mode?: string
+          note?: string | null
+          steps?: NonNullable<Json>
+          title?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "training_shares_author_id_fkey"
+            columns: ["author_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "training_shares_group_id_fkey"
+            columns: ["group_id"]
+            isOneToOne: false
+            referencedRelation: "groups"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       user_roles: {
         Row: {
