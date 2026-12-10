@@ -2059,6 +2059,7 @@ export type Database = {
         Args: { payload: Json; queue_name: string }
         Returns: number
       }
+      ensure_profile: { Args: Record<PropertyKey, never>; Returns: undefined }
       event_participant_counts: {
         Args: { _ids: string[] }
         Returns: {
@@ -2196,12 +2197,40 @@ export type Database = {
         }[]
       }
       register_has_started: { Args: { _register_id: string }; Returns: boolean }
+      register_push_token: {
+        Args: {
+          p_app_version?: string
+          p_device_id?: string
+          p_locale?: string
+          p_platform: string
+          p_token: string
+        }
+        Returns: undefined
+      }
       rejoin_course: { Args: { _course_id: string }; Returns: string }
       rejoin_event: { Args: { _event_id: string }; Returns: string }
       rejoin_session: { Args: { _session_id: string }; Returns: string }
       request_log_signature: {
         Args: { _instructor_user_id: string; _log_id: string }
         Returns: string
+      }
+      revoke_push_token: { Args: { p_token: string }; Returns: undefined }
+      search_all: {
+        Args: {
+          p_detect_place?: boolean
+          p_environments?: string[]
+          p_from?: string
+          p_group_types?: string[]
+          p_kinds?: string[]
+          p_lat?: number
+          p_limit?: number
+          p_lon?: number
+          p_place?: string
+          p_radius_km?: number
+          p_text?: string
+          p_to?: string
+        }
+        Returns: Json
       }
       search_distance_km: {
         Args: { lat1: number; lat2: number; lon1: number; lon2: number }
