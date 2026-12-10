@@ -67,17 +67,17 @@ CREATE TRIGGER trg_training_shares_notify AFTER INSERT ON public.training_shares
 
 DROP POLICY IF EXISTS "Anyone can view public courses" ON public.courses;
 CREATE POLICY "Anyone can view public courses" ON public.courses
-  AS PERMISSIVE FOR SELECT TO public
+  AS PERMISSIVE FOR SELECT
   USING (((is_public = true) OR (creator_id = auth.uid()) OR ((group_id IS NOT NULL) AND is_group_member(auth.uid(), group_id)) OR is_course_participant(auth.uid(), id)));
 
 DROP POLICY IF EXISTS "Anyone can view public events" ON public.events;
 CREATE POLICY "Anyone can view public events" ON public.events
-  AS PERMISSIVE FOR SELECT TO public
+  AS PERMISSIVE FOR SELECT
   USING (((is_public = true) OR (creator_id = auth.uid()) OR ((group_id IS NOT NULL) AND is_group_member(auth.uid(), group_id)) OR is_event_participant(auth.uid(), id)));
 
 DROP POLICY IF EXISTS "Users can view accessible sessions" ON public.sessions;
 CREATE POLICY "Users can view accessible sessions" ON public.sessions
-  AS PERMISSIVE FOR SELECT TO public
+  AS PERMISSIVE FOR SELECT
   USING (((is_public = true) OR (creator_id = auth.uid()) OR ((is_public = false) AND (group_id IS NOT NULL) AND is_group_member(auth.uid(), group_id)) OR ((group_id IS NOT NULL) AND (EXISTS ( SELECT 1
    FROM groups g
   WHERE ((g.id = sessions.group_id) AND (g.is_public = true))))) OR is_session_participant(auth.uid(), id)));
@@ -88,7 +88,7 @@ CREATE POLICY "Users can view accessible sessions" ON public.sessions
 
 DROP POLICY IF EXISTS "own push tokens" ON public.device_push_tokens;
 CREATE POLICY "own push tokens" ON public.device_push_tokens
-  AS PERMISSIVE FOR ALL TO public
+  AS PERMISSIVE FOR ALL
   USING ((auth.uid() = user_id))
   WITH CHECK ((auth.uid() = user_id));
 
