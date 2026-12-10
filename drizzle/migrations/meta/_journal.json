@@ -43,6 +43,13 @@
       "when": 1796932785063,
       "tag": "0005_prod_catchup_04_triggers_policies",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796932801985,
+      "tag": "0006_prod_catchup_06_data_backfills",
+      "breakpoints": true
     }
   ]
 }
