@@ -1963,6 +1963,25 @@ export type Database = {
       }
     }
     Functions: {
+      add_conversation_member: {
+        Args: { _conversation_id: string; _user_id: string }
+        Returns: undefined
+      }
+      admin_profile_emails: {
+        Args: { p_user_ids: string[] }
+        Returns: {
+          email: string
+          user_id: string
+        }[]
+      }
+      admin_search_profiles: {
+        Args: { p_limit: number; p_offset: number; p_search: string }
+        Returns: Json
+      }
+      archive_push_to_dlq: {
+        Args: { message_id: number; payload: Json }
+        Returns: undefined
+      }
       brevetto_label_of: { Args: { _user_id: string }; Returns: string }
       can_review_user: {
         Args: { _reviewer_id: string; _target_id: string }
@@ -1971,6 +1990,15 @@ export type Database = {
       can_view_dive_log: {
         Args: { _log_id: string; _uid: string }
         Returns: boolean
+      }
+      check_client_notification: {
+        Args: { _m: Json; _r: string; _s: string; _type: string }
+        Returns: {
+          message: string
+          meta: Json
+          ok: boolean
+          title: string
+        }[]
       }
       course_participant_counts: {
         Args: { _ids: string[] }
@@ -2004,6 +2032,9 @@ export type Database = {
           user_id: string
         }[]
       }
+      delete_group_internal: { Args: { _group_id: string }; Returns: undefined }
+      delete_own_spot: { Args: { _spot_id: string }; Returns: undefined }
+      delete_push: { Args: { message_id: number }; Returns: boolean }
       delete_session_cascade: {
         Args: { _session_id: string }
         Returns: {
@@ -2011,6 +2042,7 @@ export type Database = {
           user_id: string
         }[]
       }
+      delete_user_account: { Args: { _uid: string }; Returns: undefined }
       dive_log_origin: {
         Args: { _log_id: string }
         Returns: {
@@ -2047,6 +2079,42 @@ export type Database = {
         Returns: string
       }
       full_name_of: { Args: { _last: string; _name: string }; Returns: string }
+      get_my_profile: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          avatar_url: string | null
+          bio: string | null
+          birth_date: string | null
+          birth_place: string | null
+          created_at: string
+          email: string
+          email_notify_chat: boolean
+          email_notify_group_activity: boolean
+          freediving_since: number | null
+          has_insurance: boolean
+          id: string
+          instructor_brevetto_label: string | null
+          insurance_provider: string | null
+          last_name: string | null
+          location: string | null
+          marketing_consent: boolean
+          name: string
+          preferred_language: string
+          preferred_language_chosen: boolean
+          push_enabled: boolean
+          push_notify_chat: boolean
+          push_notify_social: boolean
+          search_visibility: boolean
+          updated_at: string
+          user_id: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "profiles"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
       get_user_role: {
         Args: { _user_id: string }
         Returns: Database["public"]["Enums"]["app_role"]
@@ -2065,12 +2133,24 @@ export type Database = {
         }
         Returns: boolean
       }
+      is_approved_group_member: {
+        Args: { _group_id: string; _user_id: string }
+        Returns: boolean
+      }
       is_conversation_participant: {
         Args: { _conversation_id: string; _user_id: string }
         Returns: boolean
       }
+      is_course_participant: {
+        Args: { _course_id: string; _user_id: string }
+        Returns: boolean
+      }
       is_dive_register_manager: {
         Args: { _register_id: string; _uid: string }
+        Returns: boolean
+      }
+      is_event_participant: {
+        Args: { _event_id: string; _user_id: string }
         Returns: boolean
       }
       is_group_member: {
@@ -2079,6 +2159,10 @@ export type Database = {
       }
       is_group_owner: {
         Args: { _group_id: string; _user_id: string }
+        Returns: boolean
+      }
+      is_session_participant: {
+        Args: { _session_id: string; _user_id: string }
         Returns: boolean
       }
       is_verified_group_owner: { Args: { _user_id: string }; Returns: boolean }
@@ -2091,8 +2175,20 @@ export type Database = {
         }
         Returns: number
       }
+      notification_route: {
+        Args: { p_meta: Json; p_type: string }
+        Returns: string
+      }
       read_email_batch: {
         Args: { batch_size: number; queue_name: string; vt: number }
+        Returns: {
+          message: Json
+          msg_id: number
+          read_ct: number
+        }[]
+      }
+      read_push_batch: {
+        Args: { batch_size: number; vt: number }
         Returns: {
           message: Json
           msg_id: number
@@ -2107,6 +2203,10 @@ export type Database = {
         Args: { _instructor_user_id: string; _log_id: string }
         Returns: string
       }
+      search_distance_km: {
+        Args: { lat1: number; lat2: number; lon1: number; lon2: number }
+        Returns: number
+      }
       search_instructors: {
         Args: { _q: string }
         Returns: {
@@ -2114,6 +2214,17 @@ export type Database = {
           last_name: string
           name: string
           user_id: string
+        }[]
+      }
+      search_norm: { Args: { p: string }; Returns: string }
+      search_resolve_place: {
+        Args: { p_fuzzy?: boolean; p_place: string }
+        Returns: {
+          label: string
+          latitude: number
+          longitude: number
+          match_count: number
+          match_rank: number
         }[]
       }
       session_participant_counts: {
@@ -2133,6 +2244,14 @@ export type Database = {
         Returns: number
       }
       sign_requested_log: { Args: { _log_id: string }; Returns: boolean }
+      training_share_completions: {
+        Args: { _share_id: string }
+        Returns: {
+          completed_count: number
+          last_completed_at: string
+          user_id: string
+        }[]
+      }
     }
     Enums: {
       app_role: "regular" | "certified" | "instructor" | "admin"
