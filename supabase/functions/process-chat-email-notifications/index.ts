@@ -2,10 +2,11 @@ import { sendAppEmail } from "../_shared/send-app-email.ts";
 import { normalizeLang, someFreediver } from '../_shared/email-lang.ts'
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors'
+import { authenticateCronRequest } from '../_shared/cron-auth.ts'
 
 // Dispatches pending chat unread notification emails.
 // Invoked by pg_cron every minute (see companion cron migration).
-// verify_jwt is left at the project default; cron calls with the service role bearer.
+// Only the Lovable-managed schedule may call it (LOVABLE_CRON_SECRET bearer).
 
 
 const MAX_BATCH = 100
@@ -18,6 +19,8 @@ function truncate(s: string, n: number) {
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: corsHeaders })
+  const denied = authenticateCronRequest(req)
+  if (denied) return denied
 
   const supabaseUrl = Deno.env.get('SUPABASE_URL')!
   const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
