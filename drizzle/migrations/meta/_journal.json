@@ -64,6 +64,13 @@
       "when": 1796985197546,
       "tag": "0008_safety_01_notification_type_content_report",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796985298483,
+      "tag": "0009_safety_02_blocks_reports_terms",
+      "breakpoints": true
     }
   ]
 }
