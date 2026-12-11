@@ -72,6 +72,8 @@
 	<string>Apnea Mate accede alle tue foto per impostare immagine del profilo, copertine e documenti di certificazione.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Apnea Mate usa la tua posizione per mostrarti spot, sessioni e gruppi di apnea vicino a te.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>Apnea Mate usa la tua posizione per mostrarti spot, sessioni e gruppi di apnea vicino a te.</string>
 
 	<!-- ===== Background modes =====
 	     audio: the training timer relies on an active audio session to keep
