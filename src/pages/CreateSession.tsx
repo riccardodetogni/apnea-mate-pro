@@ -6,6 +6,7 @@ import { useSpots } from "@/hooks/useSpots";
 import { useMyGroups } from "@/hooks/useMyGroups";
 import { notifyGroupActivity } from "@/lib/groupActivityNotifications";
 import { supabase } from "@/integrations/supabase/client";
+import { clampInt } from "@/lib/numberInput";
 import { t, getSessionTypes, getLevels } from "@/lib/i18n";
 import { refreshData } from "@/lib/refreshData";
 import { Button } from "@/components/ui/button";
@@ -84,8 +85,6 @@ const CreateSession = () => {
     // (testbook REG-03 open point).
     date: localISODate(),
     time: "",
-    duration_minutes: 60,
-    max_participants: 6,
     is_paid: false,
   });
 
@@ -108,40 +107,19 @@ const CreateSession = () => {
     setDurationInput(e.target.value);
   };
 
-  const handleDurationBlur = () => {
-    const parsed = parseInt(durationInput, 10);
-    if (isNaN(parsed) || parsed < 30) {
-      setDurationInput("30");
-      setForm((prev) => ({ ...prev, duration_minutes: 30 }));
-    } else if (parsed > 480) {
-      setDurationInput("480");
-      setForm((prev) => ({ ...prev, duration_minutes: 480 }));
-    } else {
-      setDurationInput(String(parsed));
-      setForm((prev) => ({ ...prev, duration_minutes: parsed }));
-    }
-  };
+  const handleDurationBlur = () => setDurationInput(String(clampInt(durationInput, 30, 480)));
 
   const handleParticipantsChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setParticipantsInput(e.target.value);
   };
 
-  const handleParticipantsBlur = () => {
-    const parsed = parseInt(participantsInput, 10);
-    if (isNaN(parsed) || parsed < 2) {
-      setParticipantsInput("2");
-      setForm((prev) => ({ ...prev, max_participants: 2 }));
-    } else if (parsed > 50) {
-      setParticipantsInput("50");
-      setForm((prev) => ({ ...prev, max_participants: 50 }));
-    } else {
-      setParticipantsInput(String(parsed));
-      setForm((prev) => ({ ...prev, max_participants: parsed }));
-    }
-  };
+  const handleParticipantsBlur = () => setParticipantsInput(String(clampInt(participantsInput, 2, 50)));
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    // Read the typed values here: see clampInt for why not on blur.
+    const durationMinutes = clampInt(durationInput, 30, 480);
+    const maxParticipants = clampInt(participantsInput, 2, 50);
 
     if (!user || !canCreate) return;
 
@@ -203,8 +181,8 @@ const CreateSession = () => {
               session_type: form.session_type,
               level: form.level,
               date_time: dateTime.toISOString(),
-              duration_minutes: form.duration_minutes,
-              max_participants: form.max_participants,
+              duration_minutes: durationMinutes,
+              max_participants: maxParticipants,
               creator_id: user.id,
               is_public: isPublic,
               is_paid: isInstructor ? form.is_paid : false,

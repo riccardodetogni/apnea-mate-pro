@@ -33,6 +33,13 @@ export const LanguageProvider = ({ children }: { children: ReactNode }) => {
   // Follow changes made outside React, e.g. the profile's language applied on sign-in.
   useEffect(() => onLanguageChange(setLanguageState), []);
 
+  // Declare the shown language on <html>. It was always "en", so browsers
+  // could offer (or auto-run) a translation of the Italian UI, which garbles
+  // short labels (likely why a student saw "Arabo" next to "Sei iscritto").
+  useEffect(() => {
+    document.documentElement.lang = language;
+  }, [language]);
+
   const setLanguage = (lang: Language) => {
     setLangStorage(lang);
     setLanguageState(lang);
