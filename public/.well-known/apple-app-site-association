@@ -1,0 +1,36 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["89WK3GQ5ZN.com.apneamate.app"],
+        "components": [
+          { "/": "/auth/confirm" },
+          { "/": "/community" },
+          { "/": "/discover" },
+          { "/": "/profile" },
+          { "/": "/certifications" },
+          { "/": "/my-sessions" },
+          { "/": "/sessions" },
+          { "/": "/sessions/*" },
+          { "/": "/events" },
+          { "/": "/events/*" },
+          { "/": "/courses" },
+          { "/": "/courses/*" },
+          { "/": "/groups" },
+          { "/": "/groups/*" },
+          { "/": "/messages" },
+          { "/": "/messages/*" },
+          { "/": "/chat/*" },
+          { "/": "/users" },
+          { "/": "/users/*" },
+          { "/": "/spots" },
+          { "/": "/spots/*" },
+          { "/": "/logbook" },
+          { "/": "/logbook/*" },
+          { "/": "/registro" },
+          { "/": "/registro/*" }
+        ]
+      }
+    ]
+  }
+}

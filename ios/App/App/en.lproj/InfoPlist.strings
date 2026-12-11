@@ -1,0 +1,4 @@
+/* Permission prompts, English. Keep in sync with Info.plist and it.lproj. */
+"NSCameraUsageDescription" = "Apnea Mate uses the camera to scan logbook signature QR codes and to take your profile photo.";
+"NSPhotoLibraryUsageDescription" = "Apnea Mate accesses your photos to set your profile picture, cover images and certification documents.";
+"NSLocationWhenInUseUsageDescription" = "Apnea Mate uses your location to show freediving spots, sessions and groups near you.";

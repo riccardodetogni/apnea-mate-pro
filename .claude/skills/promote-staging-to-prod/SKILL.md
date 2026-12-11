@@ -58,7 +58,8 @@ git checkout main -- .env src/integrations/supabase/client.ts
 git checkout main -- capacitor.config.ts                         # appId: prod is com.apneamate.app
 git checkout main -- public/.well-known 2>/dev/null \
   || git rm -r -q --cached public/.well-known                    # AASA: per domain + appID
-git rm -r -q --cached ios android 2>/dev/null; rm -rf ios android  # native shells: never copied
+git rm -r -q --cached ios android 2>/dev/null; rm -rf ios android  # drop staging's native shells
+git checkout main -- ios                                          # put back prod's own iOS shell
 git grep --cached -n "ytykfvwrxtsmammaswnz"   # MUST be empty (no staging ref staged)
 git grep --cached -n "com.apneamate.stg\|apneamate-staging\|staging.apneamate.com" -- . ':!docs' ':!*.md'
                                               # MUST be empty (no staging app identity staged)
@@ -84,6 +85,10 @@ git grep --cached -n "com.apneamate.stg\|apneamate-staging\|staging.apneamate.co
   prod is unrecoverable. Prod's native shell is generated on prod with `npx cap add ios`
   against `com.apneamate.app` (see staging's RUNNING_NATIVE.md §7), and prod's AASA names
   `89WK3GQ5ZN.com.apneamate.app` for `apneamate.com`.
+  Prod's `ios/` exists since Dec 2026 (iPhone-only, scheme `apneamate`, `applinks:apneamate.com`,
+  it/en `InfoPlist.strings`). Native changes made on staging (AppDelegate.swift, Info.plist keys,
+  entitlements, new plugins) are ported to it BY HAND; after the overlay run `npx cap sync ios`
+  so prod's `Package.swift` picks up any new Capacitor plugin.
 
 ## Phase 3 — Classify & neutralize migrations
 List what the port ADDS:

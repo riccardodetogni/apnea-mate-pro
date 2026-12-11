@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CAPACITOR_DEBUG</key>
+	<string>$(CAPACITOR_DEBUG)</string>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleDisplayName</key>
+        <string>Apnea Mate</string>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>$(PRODUCT_NAME)</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>$(MARKETING_VERSION)</string>
+	<key>CFBundleVersion</key>
+	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>LSRequiresIPhoneOS</key>
+	<true/>
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+    <false/>
+    <key>UISceneConfigurations</key>
+    <dict>
+      <key>UIWindowSceneSessionRoleApplication</key>
+      <array>
+        <dict>
+            <key>UISceneConfigurationName</key>
+            <string>Default Configuration</string>
+            <key>UISceneDelegateClassName</key>
+            <string>$(PRODUCT_MODULE_NAME).SceneDelegate</string>
+            <key>UISceneStoryboardFile</key>
+            <string>Main</string>
+        </dict>
+      </array>
+    </dict>
+	</dict>
+	<key>UILaunchStoryboardName</key>
+	<string>LaunchScreen</string>
+	<key>UIMainStoryboardFile</key>
+	<string>Main</string>
+	<key>UIRequiredDeviceCapabilities</key>
+	<array>
+		<string>armv7</string>
+	</array>
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+	</array>
+	<key>UIViewControllerBasedStatusBarAppearance</key>
+	<true/>
+
+	<!-- ===== Permission usage strings =====
+	     Without NSCameraUsageDescription / NSPhotoLibraryUsageDescription, iOS
+	     TERMINATES the app the instant the user taps any <input type="file">
+	     (AvatarUpload, CoverImageUpload, CertificationForm, Onboarding) or opens
+	     the QR scanner. These are not optional.
+	     Apple rejects generic strings, so each one names the concrete feature.
+	     The values here are the Italian fallback; it.lproj and en.lproj
+	     InfoPlist.strings localise them (keep all three in sync). -->
+	<key>NSCameraUsageDescription</key>
+	<string>Apnea Mate usa la fotocamera per scansionare i codici QR delle firme sul logbook e per scattare foto del profilo.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Apnea Mate accede alle tue foto per impostare immagine del profilo, copertine e documenti di certificazione.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Apnea Mate usa la tua posizione per mostrarti spot, sessioni e gruppi di apnea vicino a te.</string>
+
+	<!-- ===== Background modes =====
+	     audio: the training timer relies on an active audio session to keep
+	       running while the screen is locked. Legitimate here because the app
+	       genuinely plays spoken apnea cues and ambient tracks.
+	     remote-notification: required for push. -->
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+		<string>remote-notification</string>
+	</array>
+
+	<!-- Avoids the export-compliance questionnaire on every upload.
+	     True for this app: only standard HTTPS/TLS, no custom crypto. -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+
+	<!-- Custom scheme for deep links. Deliberately distinct from staging
+	     (apneamate-staging://) so that with both apps installed iOS cannot route
+	     a staging link into the released app or vice versa. Must match
+	     APP_SCHEME in src/lib/env.ts. -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.apneamate.app</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>apneamate</string>
+			</array>
+		</dict>
+	</array>
+</dict>
+</plist>
