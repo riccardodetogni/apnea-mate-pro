@@ -590,7 +590,14 @@ const Landing = () => {
               </a>
             </p>
             <p className="text-xs text-white/40">
-              © {new Date().getFullYear()} {t("landingCopyright")}
+              © {new Date().getFullYear()} {t("landingCopyright")} ·{" "}
+              <a href="/privacy" className="hover:text-white/70 underline-offset-4 hover:underline">
+                {t("privacyPolicyLinkLabel")}
+              </a>{" "}
+              ·{" "}
+              <a href="/terms" className="hover:text-white/70 underline-offset-4 hover:underline">
+                {t("termsLinkLabel")}
+              </a>
             </p>
           </div>
         </div>

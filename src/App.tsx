@@ -1,4 +1,5 @@
 import { lazy, Suspense } from "react";
+import { TermsGate } from "@/components/safety/TermsGate";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -62,6 +63,7 @@ const CourseDetails = lazy(() => import("./pages/CourseDetails"));
 const EditEvent = lazy(() => import("./pages/EditEvent"));
 const EditCourse = lazy(() => import("./pages/EditCourse"));
 const PrivacyPolicy = lazy(() => import("./pages/PrivacyPolicy"));
+const Terms = lazy(() => import("./pages/Terms"));
 const Unsubscribe = lazy(() => import("./pages/Unsubscribe"));
 const OAuthConsent = lazy(() => import("./pages/OAuthConsent"));
 const AllSessions = lazy(() => import("./pages/AllSessions"));
@@ -105,6 +107,7 @@ const App = () => (
                   Must live inside BrowserRouter — it uses useNavigate(). */}
               <NativeBridge />
               <PushBridge />
+              <TermsGate />
               <Suspense fallback={<PageSpinner />}>
               <Routes>
                 <Route path="/" element={<Landing />} />
@@ -115,6 +118,7 @@ const App = () => (
                 <Route path="/email-confirmed" element={<EmailConfirmed />} />
                 <Route path="/auth/confirm" element={<AuthConfirm />} />
                 <Route path="/privacy" element={<PrivacyPolicy />} />
+                <Route path="/terms" element={<Terms />} />
                 <Route path="/apneamate-scuole.pdf" element={<ScuolePdf />} />
                 <Route path="/unsubscribe" element={<Unsubscribe />} />
                 <Route path="/.lovable/oauth/consent" element={<OAuthConsent />} />

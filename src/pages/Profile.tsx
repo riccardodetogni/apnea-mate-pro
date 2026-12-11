@@ -17,6 +17,7 @@ import { MyGroupsSection } from "@/components/profile/MyGroupsSection";
 
 import { AvatarUpload } from "@/components/ui/AvatarUpload";
 import { FeedbackSheet } from "@/components/feedback/FeedbackSheet";
+import { BlockedUsersSheet } from "@/components/safety/BlockedUsersSheet";
 import { fullName, yearsFreediving } from "@/lib/format";
 import { 
   Settings, 
@@ -33,6 +34,8 @@ import {
   MessageSquare,
   CalendarPlus,
   Trash2,
+  Ban,
+  FileText,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import {
@@ -57,6 +60,7 @@ const Profile = () => {
   const navigate = useNavigate();
   const [certDialogOpen, setCertDialogOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [blockedOpen, setBlockedOpen] = useState(false);
   const [completeProfileOpen, setCompleteProfileOpen] = useState(false);
   const [deleteAccountOpen, setDeleteAccountOpen] = useState(false);
 
@@ -335,6 +339,22 @@ const Profile = () => {
             <span className="text-card-foreground font-medium">{t("sendFeedback")}</span>
           </button>
 
+          <button
+            onClick={() => setBlockedOpen(true)}
+            className="w-full p-4 flex items-center gap-3 hover:bg-[hsl(var(--badge-blue-bg))] transition-colors border-b border-[hsl(var(--card-border))]"
+          >
+            <Ban className="w-5 h-5 text-primary" />
+            <span className="text-card-foreground font-medium">{t("safetyBlockedUsers")}</span>
+          </button>
+
+          <button
+            onClick={() => navigate("/terms")}
+            className="w-full p-4 flex items-center gap-3 hover:bg-[hsl(var(--badge-blue-bg))] transition-colors border-b border-[hsl(var(--card-border))]"
+          >
+            <FileText className="w-5 h-5 text-primary" />
+            <span className="text-card-foreground font-medium">{t("termsLinkLabel")}</span>
+          </button>
+
           {isAdmin && (
             <button
               onClick={() => navigate("/admin")}
@@ -527,6 +547,7 @@ const Profile = () => {
       </Dialog>
 
       <FeedbackSheet open={feedbackOpen} onOpenChange={setFeedbackOpen} />
+      <BlockedUsersSheet open={blockedOpen} onOpenChange={setBlockedOpen} />
     </div>
   );
 };

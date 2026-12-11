@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useBlocks } from "@/hooks/useBlocks";
 import { useNavigate } from "react-router-dom";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { Input } from "@/components/ui/input";
@@ -26,7 +27,9 @@ const AllUsers = () => {
     return () => window.clearTimeout(id);
   }, [query]);
 
-  const { users, loading, hasMore, loadMore, isLoadingMore, setFollowing } = useAllProfiles(search);
+  const { users: allUsers, loading, hasMore, loadMore, isLoadingMore, setFollowing } = useAllProfiles(search);
+  const { isBlocked } = useBlocks();
+  const users = allUsers.filter((u) => !isBlocked(u.user_id));
 
   const toggleFollow = async (targetId: string, isFollowing: boolean) => {
     if (!user || busy.has(targetId)) return;

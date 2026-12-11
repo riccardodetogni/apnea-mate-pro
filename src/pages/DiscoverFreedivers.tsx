@@ -1,4 +1,5 @@
 import { useNavigate } from "react-router-dom";
+import { useBlocks } from "@/hooks/useBlocks";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,7 +13,7 @@ const DiscoverFreedivers = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
   const {
-    suggestions,
+    suggestions: allSuggestions,
     loading,
     followingIds,
     followsNobody,
@@ -20,6 +21,8 @@ const DiscoverFreedivers = () => {
     setSearchQuery,
     toggleFollow,
   } = useDiscoverFreedivers();
+  const { isBlocked } = useBlocks();
+  const suggestions = allSuggestions.filter((u) => !isBlocked(u.user_id));
 
   const handleFollow = async (user: SuggestedUser) => {
     const { success, isNowFollowing } = await toggleFollow(user.user_id);

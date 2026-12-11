@@ -5,7 +5,7 @@ import { t } from "@/lib/i18n";
 import { MessageCircle, Loader2 } from "lucide-react";
 
 const Messages = () => {
-  const { conversations, loading } = useConversations();
+  const { visibleConversations: conversations, loading } = useConversations();
 
   return (
     <AppLayout>

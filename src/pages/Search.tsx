@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useBlocks } from "@/hooks/useBlocks";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { Input } from "@/components/ui/input";
@@ -79,6 +80,8 @@ const Search = () => {
   const [loading, setLoading] = useState(false);
   
   const [people, setPeople] = useState<PersonResult[]>([]);
+  const { isBlocked } = useBlocks();
+  const visiblePeople = people.filter((p) => !isBlocked(p.user_id));
   const [groups, setGroups] = useState<GroupResult[]>([]);
   const [sessions, setSessions] = useState<SessionResult[]>([]);
   const [spots, setSpots] = useState<SpotResult[]>([]);
@@ -410,12 +413,12 @@ const Search = () => {
           <>
             {/* People */}
             <TabsContent value="people" className="space-y-3">
-              {people.length === 0 && query && (
+              {visiblePeople.length === 0 && query && (
                 <p className="text-center text-muted py-8">
                   {language === "it" ? "Nessun risultato" : "No results"}
                 </p>
               )}
-              {people.map(person => (
+              {visiblePeople.map(person => (
                 <div key={person.id} className="bg-card rounded-xl border p-4">
                   <div className="flex items-start gap-3">
                     <div className="w-12 h-12 rounded-full avatar-gradient flex items-center justify-center text-lg font-bold text-white shrink-0">

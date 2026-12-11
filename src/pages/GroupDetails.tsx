@@ -1,4 +1,5 @@
 import { useState, useMemo } from "react";
+import { ReportContentButton } from "@/components/safety/ReportContentButton";
 import { useParams, useNavigate } from "react-router-dom";
 import { share } from "@/lib/platform";
 import { AppLayout } from "@/components/layout/AppLayout";
@@ -241,6 +242,7 @@ const GroupDetails = () => {
           <Share2 className="w-4 h-4" />
           {t("share")}
         </Button>
+        <ReportContentButton targetType="group" targetId={group.id} ownerId={group.created_by} />
       </div>
 
       {/* Pending requests notice for owners */}

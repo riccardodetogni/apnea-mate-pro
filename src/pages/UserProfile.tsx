@@ -25,6 +25,8 @@ import {
 import { format } from "date-fns";
 import { it, enUS } from "date-fns/locale";
 import { getOrCreateDMConversation } from "@/hooks/useConversations";
+import { useBlocks } from "@/hooks/useBlocks";
+import { UserSafetyMenu } from "@/components/safety/UserSafetyMenu";
 
 const UserProfile = () => {
   const { id } = useParams<{ id: string }>();
@@ -36,6 +38,8 @@ const UserProfile = () => {
   const { profile, sessions, role, loading, error, isCertified, isInstructor } = useUserProfile(id);
   const { isFollowing, loading: followLoading, followersCount, toggleFollow, isOwnProfile } = useFollow(id);
   const { personalBests } = usePersonalBests(id);
+  const { isBlocked } = useBlocks();
+  const blocked = isBlocked(id);
 
   const roleLabels: Record<string, string> = {
     regular: language === "it" ? "Utente" : "User",
@@ -115,7 +119,13 @@ const UserProfile = () => {
           >
             <ChevronLeft className="w-5 h-5 text-foreground" />
           </button>
-        <h1 className="font-semibold text-lg">{t("profile")}</h1>
+        <h1 className="font-semibold text-lg flex-1">{t("profile")}</h1>
+        {user && !isOwnProfile && id && (
+          <UserSafetyMenu
+            userId={id}
+            name={[profile.name, profile.last_name].filter(Boolean).join(" ")}
+          />
+        )}
       </header>
 
       <div className="px-4 py-6 max-w-[430px] mx-auto">
@@ -167,8 +177,14 @@ const UserProfile = () => {
             <span className="font-medium text-card-foreground">{followersCount}</span> {language === "it" ? "follower" : "followers"}
           </p>
 
+          {blocked && (
+            <p className="mt-4 text-sm text-[hsl(var(--card-muted))] bg-[hsl(var(--badge-blue-bg))] rounded-xl px-3 py-2">
+              {t("safetyBlockedProfile")}
+            </p>
+          )}
+
           {/* Follow button */}
-          {user && !isOwnProfile && (
+          {user && !isOwnProfile && !blocked && (
             <Button
               onClick={toggleFollow}
               disabled={followLoading}
@@ -192,7 +208,7 @@ const UserProfile = () => {
           )}
 
           {/* DM Button */}
-          {user && !isOwnProfile && (
+          {user && !isOwnProfile && !blocked && (
             <Button
               variant="outline"
               className="mt-2 w-full gap-2"
@@ -210,6 +226,7 @@ const UserProfile = () => {
           </div>
         </div>
 
+        {!blocked && (<>
         {/* Personal Bests (public) */}
         {personalBests?.show_on_profile && hasAnyPB(personalBests) && (
           <div className="mb-6">
@@ -268,6 +285,7 @@ const UserProfile = () => {
             </div>
           )}
         </div>
+        </>)}
       </div>
     </div>
   );

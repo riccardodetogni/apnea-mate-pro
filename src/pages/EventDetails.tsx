@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { ReportContentButton } from "@/components/safety/ReportContentButton";
 import { useParams, useNavigate } from "react-router-dom";
 import { share } from "@/lib/platform";
 import { AppLayout } from "@/components/layout/AppLayout";
@@ -314,6 +315,9 @@ const EventDetails = () => {
         <Button variant="outline" size="sm" onClick={handleShare} className="gap-2">
           <Share2 className="w-4 h-4" /> {t("share")}
         </Button>
+        {event && (
+          <ReportContentButton targetType="event" targetId={event.id} ownerId={event.creator_id} className="w-9 h-9" />
+        )}
         {isCreator && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>

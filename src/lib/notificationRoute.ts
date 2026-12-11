@@ -28,6 +28,7 @@ export function notificationRoute(
   }
 
   if (type === "group_verification_request") return "/admin";
+  if (type === "content_report") return "/admin?tab=reports";
 
   if (type === "training_shared") {
     return metadata.share_id ? `/training?share=${metadata.share_id}` : "/training";

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ReportContentButton } from "@/components/safety/ReportContentButton";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { useSpotDetails } from "@/hooks/useSpotDetails";
@@ -196,6 +197,12 @@ const SpotDetails = () => {
         <h1 className="text-lg font-semibold text-foreground flex-1 truncate">
           {t("spotDetails")}
         </h1>
+        <ReportContentButton
+          targetType="spot"
+          targetId={spot.id}
+          ownerId={spot.created_by}
+          className="bg-muted/30 border-0 hover:bg-muted/50"
+        />
         {(spot.created_by === user?.id || isAdmin) && (
           <button
             onClick={() => navigate(`/spots/${spot.id}/edit`)}

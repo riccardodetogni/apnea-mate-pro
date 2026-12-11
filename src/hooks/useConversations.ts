@@ -3,6 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useEffect } from "react";
 import { uniqueChannel } from "@/lib/realtime";
+import { useBlocks } from "@/hooks/useBlocks";
 
 export interface ConversationListItem {
   id: string;
@@ -15,6 +16,8 @@ export interface ConversationListItem {
   name: string;
   avatarInitial: string;
   avatarUrl: string | null;
+  /** The other participant of a DM; null for group chats. */
+  otherUserId: string | null;
   lastMessage: string | null;
   lastMessageAt: string | null;
   unreadCount: number;
@@ -82,6 +85,7 @@ async function fetchConversations(userId: string): Promise<ConversationListItem[
     let name = "Chat";
     let avatarInitial = "C";
     let avatarUrl: string | null = null;
+    let otherUserId: string | null = null;
 
     if (conv.type === "session" && conv.session_id) {
       const { data: session } = await supabase
@@ -117,6 +121,7 @@ async function fetchConversations(userId: string): Promise<ConversationListItem[
         .neq("user_id", userId);
 
       if (otherParticipants?.[0]) {
+        otherUserId = otherParticipants[0].user_id;
         const { data: profile } = await supabase
           .from("profiles")
           .select("name, last_name, avatar_url")
@@ -141,6 +146,7 @@ async function fetchConversations(userId: string): Promise<ConversationListItem[
       name,
       avatarInitial,
       avatarUrl,
+      otherUserId,
       lastMessage: lastMessagePreview,
       lastMessageAt: lastMsg?.created_at || null,
       unreadCount,
@@ -198,9 +204,15 @@ export const useConversations = () => {
     };
   }, [user, queryClient]);
 
-  const totalUnread = conversations.reduce((sum, c) => sum + c.unreadCount, 0);
+  // DMs with a user you blocked disappear from the list and the unread badge.
+  // `conversations` keeps them, so an open thread can still resolve its header.
+  const { isBlocked } = useBlocks();
+  const visibleConversations = conversations.filter(
+    (c) => !(c.type === "dm" && isBlocked(c.otherUserId)),
+  );
+  const totalUnread = visibleConversations.reduce((sum, c) => sum + c.unreadCount, 0);
 
-  return { conversations, loading, totalUnread, refetch };
+  return { conversations, visibleConversations, loading, totalUnread, refetch };
 };
 
 // Adds the user to a conversation unless they are already in it. Session, event

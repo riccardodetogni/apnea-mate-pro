@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAdmin, AdminGroup } from "@/hooks/useAdmin";
@@ -15,6 +15,7 @@ import {
   UsersRound,
   BadgeCheck,
   MessageSquare,
+  Flag,
   X,
 } from "lucide-react";
 import {
@@ -36,6 +37,8 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Input } from "@/components/ui/input";
 import { FeedbackList } from "@/components/admin/FeedbackList";
+import { ReportsList } from "@/components/admin/ReportsList";
+import { useOpenReportCount } from "@/hooks/useReports";
 import { useNewFeedbackCount } from "@/hooks/useFeedback";
 import { memberCount } from "@/lib/memberCount";
 
@@ -79,7 +82,12 @@ const Admin = () => {
     rejectGroupVerification,
   } = useAdmin();
 
-  const [activeTab, setActiveTab] = useState<"users" | "groups" | "feedback">("users");
+  const [searchParams] = useSearchParams();
+  const initialTab = searchParams.get("tab");
+  const [activeTab, setActiveTab] = useState<"users" | "groups" | "feedback" | "reports">(
+    initialTab === "reports" || initialTab === "groups" || initialTab === "feedback" ? initialTab : "users",
+  );
+  const { data: openReports = 0 } = useOpenReportCount(isAdmin);
   const [processing, setProcessing] = useState(false);
   const [roleDialogOpen, setRoleDialogOpen] = useState(false);
   const [selectedUser, setSelectedUser] = useState<typeof allUsers[0] | null>(null);
@@ -242,6 +250,22 @@ const Admin = () => {
             {t("adminFeedback")} ({feedbackTotal}
             {newFeedbackCount > 0 ? ` · ${newFeedbackCount} ${t("feedbackStatusNew").toLowerCase()}` : ""})
           </button>
+          <button
+            onClick={() => setActiveTab("reports")}
+            className={`flex items-center gap-2 py-3 px-4 border-b-2 transition-colors whitespace-nowrap ${
+              activeTab === "reports"
+                ? "border-primary text-primary"
+                : "border-transparent text-muted"
+            }`}
+          >
+            <Flag className="w-4 h-4" />
+            {t("reportsTab")}
+            {openReports > 0 && (
+              <span className="ml-1 rounded-full bg-destructive text-destructive-foreground text-[10px] px-1.5 py-0.5">
+                {openReports}
+              </span>
+            )}
+          </button>
         </div>
       </div>
 
@@ -399,6 +423,7 @@ const Admin = () => {
         )}
 
         {activeTab === "feedback" && <FeedbackList />}
+        {activeTab === "reports" && <ReportsList />}
       </div>
 
       {/* Role Update Dialog */}

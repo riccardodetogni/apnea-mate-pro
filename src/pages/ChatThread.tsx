@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { useChat } from "@/hooks/useChat";
 import { ChatBubble } from "@/components/chat/ChatBubble";
@@ -7,6 +7,10 @@ import { ArrowLeft, Loader2 } from "lucide-react";
 import { useConversations } from "@/hooks/useConversations";
 import { useViewportHeight } from "@/hooks/useViewportHeight";
 import { t } from "@/lib/i18n";
+import { useBlocks } from "@/hooks/useBlocks";
+import { UserSafetyMenu } from "@/components/safety/UserSafetyMenu";
+import { ReportSheet } from "@/components/safety/ReportSheet";
+import { toast } from "@/hooks/use-toast";
 
 const ChatThread = () => {
   const { id } = useParams<{ id: string }>();
@@ -18,6 +22,12 @@ const ChatThread = () => {
 
   const conversation = conversations.find((c) => c.id === id);
   const title = conversation?.name || "Chat";
+  const { isBlocked } = useBlocks();
+  const dmPartner = conversation?.type === "dm" ? conversation.otherUserId : null;
+  const dmBlocked = !!dmPartner && isBlocked(dmPartner);
+  // Messages from users you blocked are hidden in every chat.
+  const visibleMessages = messages.filter((m) => m.is_mine || !isBlocked(m.sender_id));
+  const [reportMessageId, setReportMessageId] = useState<string | null>(null);
 
   // Mark as read on mount + when messages change
   useEffect(() => {
@@ -37,7 +47,14 @@ const ChatThread = () => {
   }, [viewportHeight]);
 
   const handleSend = async (content: string) => {
-    await sendMessage(content);
+    const res = await sendMessage(content);
+    if (res?.error) {
+      const blockedByServer = res.error.message?.includes("user_blocked");
+      toast({
+        title: blockedByServer ? t("safetyDmBlocked") : t("safetyActionFailed"),
+        variant: "destructive",
+      });
+    }
   };
 
   return (
@@ -69,6 +86,13 @@ const ChatThread = () => {
           )}
           <h1 className="font-semibold text-foreground truncate">{title}</h1>
         </div>
+        {dmPartner && (
+          <UserSafetyMenu
+            userId={dmPartner}
+            name={title}
+            className="ml-auto w-9 h-9 bg-muted/20 border-0"
+          />
+        )}
       </header>
 
       {/* Messages */}
@@ -77,13 +101,13 @@ const ChatThread = () => {
           <div className="flex items-center justify-center h-32">
             <Loader2 className="w-6 h-6 animate-spin text-primary" />
           </div>
-        ) : messages.length === 0 ? (
+        ) : visibleMessages.length === 0 ? (
           <div className="flex items-center justify-center h-32">
             <p className="text-sm text-muted-foreground">Nessun messaggio ancora</p>
           </div>
         ) : (
-          messages.map((msg, i) => {
-            const prevMsg = messages[i - 1];
+          visibleMessages.map((msg, i) => {
+            const prevMsg = visibleMessages[i - 1];
             const showSender = !msg.is_mine && (!prevMsg || prevMsg.sender_id !== msg.sender_id);
             return (
               <ChatBubble
@@ -92,6 +116,7 @@ const ChatThread = () => {
                 showSender={showSender}
                 onEdit={editMessage}
                 onDelete={deleteMessage}
+                onReport={msg.is_mine ? undefined : setReportMessageId}
               />
             );
           })
@@ -100,7 +125,20 @@ const ChatThread = () => {
       </div>
 
       {/* Input */}
-      <ChatInput onSend={handleSend} />
+      {dmBlocked ? (
+        <p className="border-t px-4 py-4 text-center text-sm text-muted-foreground pb-[max(1rem,env(safe-area-inset-bottom))]">
+          {t("safetyDmBlocked")}
+        </p>
+      ) : (
+        <ChatInput onSend={handleSend} />
+      )}
+
+      <ReportSheet
+        open={!!reportMessageId}
+        onOpenChange={(open) => !open && setReportMessageId(null)}
+        targetType="message"
+        targetId={reportMessageId ?? ""}
+      />
     </div>
   );
 };

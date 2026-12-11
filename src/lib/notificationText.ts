@@ -123,6 +123,9 @@ export function notificationText(n: NotificationLike, lang?: Language): { title:
     case "group_verification_request":
       return group ? { title: tr("nVerificationRequestTitle"), message: group } : stored;
 
+    case "content_report":
+      return { title: tr("nContentReportTitle"), message: n.message };
+
     case "group_verification_rejected":
       return group ? { title: tr("nVerificationRejectedTitle"), message: group } : stored;
 

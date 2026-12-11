@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ReportContentButton } from "@/components/safety/ReportContentButton";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
 import { share } from "@/lib/platform";
 import { useSessionDetails } from "@/hooks/useSessionDetails";
@@ -494,6 +495,7 @@ const SessionDetails = () => {
           >
             <Share2 className="w-4 h-4 text-foreground" />
           </button>
+          <ReportContentButton targetType="session" targetId={session.id} ownerId={session.creator_id} />
           {session.isCreator && session.status === "active" && (
             <button aria-label={t("edit")}
               onClick={() => navigate(`/sessions/${id}/edit`)}

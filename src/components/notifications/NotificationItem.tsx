@@ -14,6 +14,7 @@ import {
   Lock,
   CalendarClock,
   Dumbbell,
+  Flag,
 
 } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
@@ -54,6 +55,7 @@ const iconMap = {
   event_rescheduled: { icon: CalendarClock, color: "text-amber-500" },
   course_rescheduled: { icon: CalendarClock, color: "text-amber-500" },
   training_shared: { icon: Dumbbell, color: "text-primary" },
+  content_report: { icon: Flag, color: "text-red-500" },
 
 };
 

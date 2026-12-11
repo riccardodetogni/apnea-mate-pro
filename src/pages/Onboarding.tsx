@@ -11,6 +11,8 @@ import { t } from "@/lib/i18n";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { ensureProfile } from "@/lib/ensureProfile";
+import { TERMS_VERSION } from "@/lib/termsOfUse";
+import { useQueryClient } from "@tanstack/react-query";
 import { fullName, isValidFreedivingYear } from "@/lib/format";
 import { usePersonalBests } from "@/hooks/usePersonalBests";
 import { PersonalBestsForm } from "@/components/profile/PersonalBestsForm";
@@ -34,6 +36,7 @@ import { CERTIFICATION_AGENCIES } from "@/lib/certificationAgencies";
 type Step = 1 | 2 | 3 | 4 | 5 | 6;
 
 const PRIVACY_POLICY_PATH = "/privacy";
+const TERMS_PATH = "/terms";
 
 const certificationAgencies = [...CERTIFICATION_AGENCIES, "Altro"];
 
@@ -62,11 +65,13 @@ const Onboarding = () => {
   const [privacyPurpose2, setPrivacyPurpose2] = useState(false);
   const [privacyCompliance, setPrivacyCompliance] = useState(false);
   const [privacyMarketing, setPrivacyMarketing] = useState(false);
+  const [termsAccepted, setTermsAccepted] = useState(false);
   const privacyComplete =
-    privacyPolicyAccepted && privacyPurpose1 && privacyPurpose2 && privacyCompliance;
+    privacyPolicyAccepted && privacyPurpose1 && privacyPurpose2 && privacyCompliance && termsAccepted;
   
   const { user } = useAuth();
   const { profile, submitCertification, refreshProfile } = useProfile();
+  const queryClient = useQueryClient();
   const { personalBests, upsertPersonalBests } = usePersonalBests();
   const navigate = useNavigate();
   const { toast } = useToast();
@@ -276,6 +281,13 @@ const Onboarding = () => {
         throw new Error("Profile row could not be created");
       }
 
+      // Terms of use (zero tolerance, App Store 1.2): recorded with the version accepted.
+      const { error: termsError } = await supabase.from("terms_acceptances").upsert(
+        { user_id: user.id, version: TERMS_VERSION, accepted_at: new Date().toISOString() },
+        { onConflict: "user_id" },
+      );
+      if (termsError) throw termsError;
+
 
 
       if (isCertified && agency && level) {
@@ -309,6 +321,8 @@ const Onboarding = () => {
       }
 
       await refreshProfile();
+      // TermsGate cached "not accepted" while onboarding was open.
+      await queryClient.invalidateQueries({ queryKey: ["terms-acceptance"] });
       
       toast({
         title: t("profileCompleted"),
@@ -788,6 +802,30 @@ const Onboarding = () => {
                 />
                 <label htmlFor="privE" className="text-sm text-foreground leading-relaxed cursor-pointer">
                   {t("privacyCompliance")}
+                </label>
+              </div>
+
+              {/* Terms of use — mandatory, with link */}
+              <div className="flex items-start gap-3 p-3 rounded-2xl border border-border">
+                <input
+                  type="checkbox"
+                  id="privTerms"
+                  checked={termsAccepted}
+                  onChange={(e) => setTermsAccepted(e.target.checked)}
+                  className="mt-1 h-4 w-4 rounded border-border accent-primary flex-shrink-0"
+                />
+                <label htmlFor="privTerms" className="text-sm text-foreground leading-relaxed cursor-pointer">
+                  {t("termsCheckbox_part1")}
+                  <Link
+                    to={TERMS_PATH}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-primary underline"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    {t("termsLinkLabel")}
+                  </Link>
+                  {t("termsCheckbox_part2")}
                 </label>
               </div>
 

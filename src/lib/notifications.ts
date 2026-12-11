@@ -31,7 +31,8 @@ export type NotificationType =
   | "session_rescheduled"
   | "event_rescheduled"
   | "course_rescheduled"
-  | "training_shared";
+  | "training_shared"
+  | "content_report";
 
 
 export interface NotificationMetadata {

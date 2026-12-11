@@ -2,7 +2,8 @@ import { ChatMessage } from "@/hooks/useChat";
 import { writeText } from "@/lib/platform";
 import { format } from "date-fns";
 import React, { useState, useRef, useEffect } from "react";
-import { MoreVertical, Pencil, Trash2, Copy, Check, X } from "lucide-react";
+import { t } from "@/lib/i18n";
+import { MoreVertical, Pencil, Trash2, Copy, Check, X, Flag } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -27,6 +28,8 @@ interface Props {
   showSender?: boolean;
   onEdit?: (id: string, newContent: string) => Promise<{ error: unknown } | undefined>;
   onDelete?: (id: string) => Promise<{ error: unknown } | undefined>;
+  /** Report someone else's message (App Store guideline 1.2). */
+  onReport?: (id: string) => void;
 }
 
 const linkify = (text: string): React.ReactNode[] => {
@@ -49,7 +52,7 @@ const linkify = (text: string): React.ReactNode[] => {
   );
 };
 
-export const ChatBubble = ({ message, showSender = true, onEdit, onDelete }: Props) => {
+export const ChatBubble = ({ message, showSender = true, onEdit, onDelete, onReport }: Props) => {
   const time = format(new Date(message.created_at), "HH:mm");
   const isDeleted = !!message.deleted_at;
   const isEdited = !!message.edited_at && !isDeleted;
@@ -244,7 +247,32 @@ export const ChatBubble = ({ message, showSender = true, onEdit, onDelete }: Pro
           ) : (
             <div className="flex items-end gap-1">
               {bubble}
-              {/* No menu for others' messages in v1 */}
+              {onReport && !isDeleted && (
+                <div className="self-center">
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <button
+                        type="button"
+                        aria-label={t("safetyMoreActions")}
+                        className="opacity-60 hover:opacity-100 transition-opacity p-1 rounded-full hover:bg-foreground/10"
+                      >
+                        <MoreVertical className="w-3.5 h-3.5" />
+                      </button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="start" className="min-w-[180px]">
+                      <DropdownMenuItem onClick={handleCopy}>
+                        <Copy className="w-4 h-4 mr-2" /> Copia
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        onClick={() => onReport(message.id)}
+                        className="text-destructive focus:text-destructive"
+                      >
+                        <Flag className="w-4 h-4 mr-2" /> {t("safetyReportMessage")}
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
+              )}
             </div>
           )}
         </div>
