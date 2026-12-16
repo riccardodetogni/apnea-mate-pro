@@ -1,11 +1,14 @@
 [
   {
-    "relation": ["delegate_permission/common.handle_all_urls"],
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
     "target": {
       "namespace": "android_app",
       "package_name": "com.apneamate.app",
       "sha256_cert_fingerprints": [
         "CE:98:13:89:0F:9B:16:7B:58:37:5B:9B:56:D7:B9:F5:4C:89:53:84:C9:B2:80:E1:3D:7D:2C:8B:9F:E3:1C:0B",
+        "A7:C9:74:28:1D:FD:AA:61:76:DD:67:7F:1E:59:99:F2:53:DF:1F:20:E9:D7:60:B1:44:26:84:98:A0:69:FD:87",
         "09:6C:A1:A7:83:07:14:6F:8F:6F:BD:89:60:29:2C:12:92:B4:E3:5F:62:40:0B:13:3F:BC:D7:00:14:84:D7:13"
       ]
     }
