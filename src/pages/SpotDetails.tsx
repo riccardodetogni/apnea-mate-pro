@@ -148,7 +148,7 @@ const SpotDetails = () => {
 
   const formatSessionDate = (dateStr: string) => {
     const date = new Date(dateStr);
-    if (isToday(date)) return `Oggi, ${format(date, "HH:mm")}`;
+    if (isToday(date)) return `${t("today")}, ${format(date, "HH:mm")}`;
     if (isTomorrow(date)) return `${t("tomorrow")}, ${format(date, "HH:mm")}`;
     return format(date, "EEE d MMM, HH:mm", { locale: dateFnsLocale() });
   };

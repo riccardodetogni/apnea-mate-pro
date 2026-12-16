@@ -3,7 +3,9 @@ import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { refreshData } from "@/lib/refreshData";
 import { useAuth } from "@/contexts/AuthContext";
+import { format } from "date-fns";
 import { t, mapSessionType, mapEnvironmentType } from "@/lib/i18n";
+import { dateFnsLocale } from "@/lib/dateLocale";
 import { fullName } from "@/lib/format";
 import { uniqueChannel } from "@/lib/realtime";
 
@@ -75,6 +77,8 @@ export interface SessionWithDetails {
   coverImageUrl?: string | null;
 }
 
+const capitalize = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+
 const formatSessionDateTime = (dateTime: string, durationMinutes: number): string => {
   const date = new Date(dateTime);
   const now = new Date();
@@ -83,14 +87,13 @@ const formatSessionDateTime = (dateTime: string, durationMinutes: number): strin
   
   let dayStr: string;
   if (date.toDateString() === now.toDateString()) {
-    dayStr = "Oggi";
+    dayStr = t("today");
   } else if (date.toDateString() === tomorrow.toDateString()) {
-    dayStr = "Domani";
+    dayStr = t("tomorrow");
   } else {
-    const days = ["Dom", "Lun", "Mar", "Mer", "Gio", "Ven", "Sab"];
-    const day = date.getDate();
-    const months = ["Gen","Feb","Mar","Apr","Mag","Giu","Lug","Ago","Set","Ott","Nov","Dic"];
-    dayStr = `${days[date.getDay()]} ${day} ${months[date.getMonth()]}`;
+    // "Mer 17 Dic" / "Wed 17 Dec": date-fns abbreviations, capitalised as before.
+    const locale = dateFnsLocale();
+    dayStr = `${capitalize(format(date, "EEE", { locale }))} ${date.getDate()} ${capitalize(format(date, "MMM", { locale }))}`;
   }
   
   const hours = date.getHours().toString().padStart(2, "0");

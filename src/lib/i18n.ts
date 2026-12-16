@@ -50,6 +50,7 @@ const translations = {
     showAllSuggestions: "Mostra tutti i suggerimenti",
     distanceAway: "a",
     km: "km",
+    today: "Oggi",
     tomorrow: "Domani",
     
     // Environment types
@@ -1972,6 +1973,7 @@ const translations = {
     showAllSuggestions: "Show all suggestions",
     distanceAway: "",
     km: "km away",
+    today: "Today",
     tomorrow: "Tomorrow",
     
     // Environment types
