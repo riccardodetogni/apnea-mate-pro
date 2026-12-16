@@ -33,7 +33,11 @@ type AuthMode = "login" | "register" | "forgotPassword";
 const LanguageToggle = () => {
   const { language, setLanguage } = useLanguage();
   return (
-    <div className="absolute top-4 right-4 z-10">
+    // Below the status bar in the native app (edge-to-edge Android, iOS notch).
+    <div
+      className="absolute right-4 z-10"
+      style={{ top: "max(1rem, calc(env(safe-area-inset-top) + 0.5rem))" }}
+    >
       <div
         role="group"
         aria-label="Language"

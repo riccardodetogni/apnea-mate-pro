@@ -12,7 +12,8 @@ export async function initNativeUi(): Promise<void> {
 
   try {
     const { StatusBar, Style } = await import("@capacitor/status-bar");
-    await StatusBar.setStyle({ style: Style.Dark });
+    // Edge-to-edge Android picks the style per page (syncStatusBarToRoute).
+    if (!androidEdgeToEdge()) await StatusBar.setStyle({ style: Style.Dark });
     if (isAndroid) {
       // iOS uses viewport-fit=cover + safe-area insets instead of an explicit colour.
       await StatusBar.setBackgroundColor({ color: "#0b1a24" });
@@ -40,6 +41,36 @@ export async function initNativeUi(): Promise<void> {
     await Keyboard.addListener("keyboardWillHide", () => root.classList.remove("keyboard-open"));
   } catch {
     /* Keyboard config is iOS-mostly; ignore where unsupported. */
+  }
+}
+
+/**
+ * Android draws the WebView edge-to-edge (page content under a transparent
+ * status bar) only on WebView 140+: Capacitor 8's SystemBars passes the insets
+ * through there, given viewport-fit=cover. Older WebViews are padded instead
+ * and show the dark windowBackground (#0b1a24) behind the status bar.
+ */
+function androidEdgeToEdge(): boolean {
+  if (!isAndroid) return false;
+  const m = navigator.userAgent.match(/Chrome\/(\d+)/);
+  return !!m && Number(m[1]) >= 140;
+}
+
+/** Pages whose top edge is dark, so the status bar needs light icons. */
+const DARK_TOP_ROUTES = new Set(["/"]);
+
+/**
+ * Edge-to-edge Android only: the status bar sits over the page itself, so its
+ * icons must contrast with that page. Light icons (Style.Dark) over the light
+ * app pages made the clock invisible. iOS keeps its existing behaviour.
+ */
+export async function syncStatusBarToRoute(pathname: string): Promise<void> {
+  if (!androidEdgeToEdge()) return;
+  try {
+    const { StatusBar, Style } = await import("@capacitor/status-bar");
+    await StatusBar.setStyle({ style: DARK_TOP_ROUTES.has(pathname) ? Style.Dark : Style.Light });
+  } catch {
+    /* no-op */
   }
 }
 

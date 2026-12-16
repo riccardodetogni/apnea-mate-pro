@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import {
   exitApp,
   hideSplash,
@@ -7,6 +7,7 @@ import {
   isNative,
   onAppUrlOpen,
   onBackButton,
+  syncStatusBarToRoute,
 } from "@/lib/platform";
 import { useRealtimeLifecycle } from "@/hooks/useRealtimeLifecycle";
 
@@ -21,6 +22,7 @@ import { useRealtimeLifecycle } from "@/hooks/useRealtimeLifecycle";
  */
 export default function NativeBridge() {
   const navigate = useNavigate();
+  const { pathname } = useLocation();
 
   // Realtime + query recovery on resume. Useful on web too (tab refocus).
   useRealtimeLifecycle();
@@ -37,6 +39,11 @@ export default function NativeBridge() {
       cancelled = true;
     };
   }, []);
+
+  // Status-bar icon colour follows the page under it (edge-to-edge Android).
+  useEffect(() => {
+    void syncStatusBarToRoute(pathname);
+  }, [pathname]);
 
   // Android hardware back button. Without this, back exits the app from any
   // screen — the single most jarring default in a Capacitor app.

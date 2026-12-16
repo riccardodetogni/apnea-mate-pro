@@ -39,7 +39,7 @@ export { keepAwake, allowSleep } from "./keepAwake";
 export { get as storageGet, set as storageSet, remove as storageRemove } from "./storage";
 export { getPreferredLanguage, getDeviceMeta, type DeviceMeta } from "./device";
 export { onAppUrlOpen, routeFromUrl, openExternal } from "./deepLinks";
-export { initNativeUi, hideSplash, tapFeedback, haptic, type HapticKind } from "./ui";
+export { initNativeUi, hideSplash, syncStatusBarToRoute, tapFeedback, haptic, type HapticKind } from "./ui";
 export {
   checkPermission as checkPushPermission,
   ensurePushChannels,
