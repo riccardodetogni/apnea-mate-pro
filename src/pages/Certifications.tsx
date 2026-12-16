@@ -110,7 +110,7 @@ const Certifications = () => {
               onBlur={saveBrevetto}
               disabled={saving}
               placeholder={t("cfApneaPlaceholder")}
-              className="w-full rounded-xl border border-white/15 bg-white/10 px-3.5 py-2.5 text-sm text-card-foreground placeholder:text-[hsl(var(--card-muted))] focus:outline-none focus:ring-2 focus:ring-primary/40"
+              className="w-full rounded-xl border border-white/15 bg-white/10 px-3.5 py-2.5 text-base md:text-sm text-card-foreground placeholder:text-[hsl(var(--card-muted))] focus:outline-none focus:ring-2 focus:ring-primary/40"
             />
           </div>
           <p className="text-xs text-[hsl(var(--card-muted))] leading-snug">

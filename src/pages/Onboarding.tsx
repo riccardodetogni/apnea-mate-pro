@@ -429,7 +429,7 @@ const Onboarding = () => {
                   onChange={(e) => setBio(e.target.value)}
                   placeholder={t("bioPlaceholder")}
                   maxLength={300}
-                  className="w-full rounded-xl border border-input bg-background px-3 py-3 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 resize-none h-24"
+                  className="w-full rounded-xl border border-input bg-background px-3 py-3 text-base md:text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 resize-none h-24"
                 />
                 <p className="text-xs text-muted text-right">{bio.length}/300</p>
               </div>

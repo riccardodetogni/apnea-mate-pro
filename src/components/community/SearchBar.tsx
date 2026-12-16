@@ -62,7 +62,7 @@ export const SearchBar = ({
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder={t("searchPlaceholder")}
-          className="border-none bg-transparent w-full text-sm text-foreground outline-none placeholder:text-muted"
+          className="border-none bg-transparent w-full text-base md:text-sm text-foreground outline-none placeholder:text-muted"
         />
         {query && (
           <button aria-label={t("clear")} 
