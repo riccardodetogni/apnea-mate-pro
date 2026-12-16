@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "1048502201919",
+    "project_id": "apnea-mate-6be0c",
+    "storage_bucket": "apnea-mate-6be0c.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1048502201919:android:d879066819cb7fd26e928a",
+        "android_client_info": {
+          "package_name": "com.apneamate.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDEdl0l1pg0CyR-U9gMiiZ9F8sP1Kft7WY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1048502201919:android:151615c4adec4e646e928a",
+        "android_client_info": {
+          "package_name": "com.apneamate.staging"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDEdl0l1pg0CyR-U9gMiiZ9F8sP1Kft7WY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

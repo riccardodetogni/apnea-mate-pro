@@ -1,4 +1,4 @@
-import { isNative, isAndroid } from "./capabilities";
+import { isNative, isAndroid, isIOS } from "./capabilities";
 
 /**
  * One-time native chrome setup: status bar appearance, then hide the splash.
@@ -24,8 +24,13 @@ export async function initNativeUi(): Promise<void> {
 
   try {
     const { Keyboard, KeyboardResize } = await import("@capacitor/keyboard");
-    await Keyboard.setResizeMode({ mode: KeyboardResize.Native });
-    await Keyboard.setScroll({ isDisabled: false });
+    // setResizeMode/setScroll are iOS-only: on Android they reject with
+    // UNIMPLEMENTED, which used to skip the listeners below. Android resizes
+    // through the manifest/edge-to-edge insets instead.
+    if (isIOS) {
+      await Keyboard.setResizeMode({ mode: KeyboardResize.Native });
+      await Keyboard.setScroll({ isDisabled: false });
+    }
     // With native resize the web view shrinks above the keyboard, so every
     // `position: fixed; bottom: 0` element (bottom nav, FABs, map legend) rode
     // up next to the search field (testbook UI-03). Flag the open keyboard on

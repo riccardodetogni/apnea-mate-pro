@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application
+        android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/AppTheme">
+        <activity
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density"
+            android:name=".MainActivity"
+            android:label="@string/title_activity_main"
+            android:theme="@style/AppTheme.NoActionBarLaunch"
+            android:launchMode="singleTask"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <!-- Custom scheme deep links (apneamate://). Staging uses apneamate-staging://
+                 so a staging link can never open the released app. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="apneamate" />
+            </intent-filter>
+
+            <!-- Android App Links: the same paths as public/.well-known/apple-app-site-association.
+                 Not claimed: /, /auth, /email-confirmed, /reset-password, /confirm-email,
+                 /unsubscribe, /privacy, /terms, /admin*. Verification needs
+                 https://apneamate.com/.well-known/assetlinks.json with the Play app-signing
+                 SHA-256 (Play Console > Test and release > App integrity). -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="apneamate.com" />
+                <data android:path="/auth/confirm" />
+                <data android:path="/community" />
+                <data android:path="/discover" />
+                <data android:path="/profile" />
+                <data android:path="/certifications" />
+                <data android:path="/my-sessions" />
+                <data android:pathPrefix="/sessions" />
+                <data android:pathPrefix="/events" />
+                <data android:pathPrefix="/courses" />
+                <data android:pathPrefix="/groups" />
+                <data android:pathPrefix="/messages" />
+                <data android:pathPrefix="/chat/" />
+                <data android:pathPrefix="/users" />
+                <data android:pathPrefix="/spots" />
+                <data android:pathPrefix="/logbook" />
+                <data android:pathPrefix="/registro" />
+            </intent-filter>
+        </activity>
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" />
+        </provider>
+    </application>
+
+    <!-- Permissions -->
+
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- QR signature scanner (html5-qrcode / getUserMedia) -->
+    <uses-permission android:name="android.permission.CAMERA" />
+
+    <!-- Nearby dive spots, sessions and groups -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+
+    <!-- Push (Android 13+ requires this at runtime) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- Haptics. The exact-alarm and boot-completed permissions that used to sit
+         here existed only for training-timer local notifications, which are gone;
+         Play reviews exact-alarm use cases, so don't declare what we don't use. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+
+    <!-- The camera is used but not required: the app is fully usable without one,
+         so don't let Play exclude camera-less devices. -->
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+</manifest>

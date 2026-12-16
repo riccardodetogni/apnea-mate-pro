@@ -59,7 +59,7 @@ git checkout main -- capacitor.config.ts                         # appId: prod i
 git checkout main -- public/.well-known 2>/dev/null \
   || git rm -r -q --cached public/.well-known                    # AASA: per domain + appID
 git rm -r -q --cached ios android 2>/dev/null; rm -rf ios android  # drop staging's native shells
-git checkout main -- ios                                          # put back prod's own iOS shell
+git checkout main -- ios android                                  # put back prod's own native shells
 git grep --cached -n "ytykfvwrxtsmammaswnz"   # MUST be empty (no staging ref staged)
 git grep --cached -n "com.apneamate.stg\|apneamate-staging\|staging.apneamate.com" -- . ':!docs' ':!*.md'
                                               # MUST be empty (no staging app identity staged)
@@ -89,6 +89,12 @@ git grep --cached -n "com.apneamate.stg\|apneamate-staging\|staging.apneamate.co
   it/en `InfoPlist.strings`). Native changes made on staging (AppDelegate.swift, Info.plist keys,
   entitlements, new plugins) are ported to it BY HAND; after the overlay run `npx cap sync ios`
   so prod's `Package.swift` picks up any new Capacitor plugin.
+  Prod's `android/` exists since Dec 2026 (com.apneamate.app, scheme `apneamate`, App Links for
+  `apneamate.com` matching the AASA paths, upload-key signing via the git-ignored
+  `android/keystore.properties`). Port staging's AndroidManifest/styles/build.gradle changes BY
+  HAND too, then `npx cap sync android`. `public/.well-known/assetlinks.json` is prod-only (it
+  names com.apneamate.app and prod's signing-key fingerprints): Phase 2 restores it with
+  `.well-known`.
 
 ## Phase 3 — Classify & neutralize migrations
 List what the port ADDS:
