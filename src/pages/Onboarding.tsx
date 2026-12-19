@@ -368,7 +368,15 @@ const Onboarding = () => {
   const totalSteps = 6;
 
   return (
-    <div className="min-h-screen bg-background flex flex-col px-6 py-8">
+    <div
+      className="min-h-screen bg-background flex flex-col px-6"
+      // Clear the status bar (edge-to-edge Android, iPhone notch) and the
+      // gesture bar; a flat py-8 put the progress bar under the clock.
+      style={{
+        paddingTop: "max(2rem, calc(env(safe-area-inset-top) + 1rem))",
+        paddingBottom: "max(2rem, calc(env(safe-area-inset-bottom) + 1rem))",
+      }}
+    >
       <div className="w-full max-w-[380px] mx-auto flex-1 flex flex-col">
         {/* Progress */}
         <div className="flex items-center gap-2 mb-8">

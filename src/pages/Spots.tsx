@@ -338,7 +338,7 @@ const Spots = () => {
           fitKey={fitNonce ? String(fitNonce) : undefined}
         />
 
-        <div className="absolute top-0 left-0 right-0 z-20 p-4 pt-[max(1rem,env(safe-area-inset-top))] pointer-events-none">
+        <div className="absolute top-0 left-0 right-0 z-20 p-4 pt-[max(1rem,var(--app-safe-top))] pointer-events-none">
           <div className="pointer-events-auto max-w-[430px] mx-auto space-y-2">
             <div className="flex gap-2">
               <div className="flex-1 relative">

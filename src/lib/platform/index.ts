@@ -36,6 +36,7 @@ export {
   type PositionOpts,
 } from "./geolocation";
 export { keepAwake, allowSleep } from "./keepAwake";
+export { speak, stopSpeaking, primeVoices, type SpeakOpts } from "./speech";
 export { get as storageGet, set as storageSet, remove as storageRemove } from "./storage";
 export { getPreferredLanguage, getDeviceMeta, type DeviceMeta } from "./device";
 export { onAppUrlOpen, routeFromUrl, openExternal } from "./deepLinks";

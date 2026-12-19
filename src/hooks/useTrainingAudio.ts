@@ -1,5 +1,6 @@
 import { useRef, useCallback, useState, useEffect, useMemo } from "react";
 import { getLanguage, t, TranslationKey } from "@/lib/i18n";
+import { primeVoices, speak as speakText, stopSpeaking } from "@/lib/platform";
 import { CueMode, getCueMode, setCueMode as persistCueMode } from "@/lib/trainingPrefs";
 import { TrainingPhase } from "@/types/training";
 
@@ -25,22 +26,14 @@ export const useTrainingAudio = () => {
   const [musicTrack, setMusicTrack] = useState<MusicTrack>("off");
   const audioCtxRef = useRef<AudioContext | null>(null);
   const musicRef = useRef<HTMLAudioElement | null>(null);
-  const voicesRef = useRef<SpeechSynthesisVoice[]>([]);
   const keepAliveRef = useRef<HTMLAudioElement | null>(null);
   const sessionActiveRef = useRef(false);
 
   const voiceOn = cueMode !== "haptic";
 
-  // Prime the voice list, and re-read it when the engine finishes loading.
+  // Web voices load asynchronously; start listening before the first cue.
   useEffect(() => {
-    if (typeof window === "undefined" || !window.speechSynthesis) return;
-    const read = () => {
-      const v = window.speechSynthesis.getVoices();
-      if (v.length > 0) voicesRef.current = v;
-    };
-    read();
-    window.speechSynthesis.addEventListener("voiceschanged", read);
-    return () => window.speechSynthesis.removeEventListener("voiceschanged", read);
+    primeVoices();
   }, []);
 
   const getAudioCtx = useCallback(() => {
@@ -67,41 +60,16 @@ export const useTrainingAudio = () => {
     } catch { /* audio unavailable */ }
   }, [voiceOn, getAudioCtx]);
 
-  const selectBestVoice = useCallback((lang: string) => {
-    // getVoices() returns [] on its first call in most engines until the async
-    // 'voiceschanged' event fires; voicesRef is primed by the effect above.
-    const voices = voicesRef.current.length > 0 ? voicesRef.current : window.speechSynthesis.getVoices();
-    if (voices.length === 0) return undefined;
-    const langPrefix = lang.split("-")[0];
-    const matching = voices.filter(v => v.lang.startsWith(langPrefix));
-    if (matching.length === 0) return undefined;
-    // Prefer premium/remote voices (smoother), then by name quality
-    const premiumKeywords = ["siri", "google", "samantha", "alice", "luca", "federica"];
-    const scored = matching.map(v => {
-      let score = 0;
-      if (!v.localService) score += 2; // remote voices tend to be higher quality
-      if (premiumKeywords.some(k => v.name.toLowerCase().includes(k))) score += 3;
-      return { voice: v, score };
-    });
-    scored.sort((a, b) => b.score - a.score);
-    return scored[0].voice;
-  }, []);
-
   const speak = useCallback((text: string) => {
     if (!voiceOn) return;
-    try {
-      window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(text);
-      const lang = getLanguage() === "it" ? "it-IT" : "en-US";
-      utterance.lang = lang;
-      utterance.rate = 0.75;
-      utterance.pitch = 0.85;
-      utterance.volume = 0.9;
-      const voice = selectBestVoice(lang);
-      if (voice) utterance.voice = voice;
-      window.speechSynthesis.speak(utterance);
-    } catch { /* audio unavailable */ }
-  }, [voiceOn, selectBestVoice]);
+    // Slow and low: a calm voice for breath-hold cues.
+    speakText(text, {
+      lang: getLanguage() === "it" ? "it-IT" : "en-US",
+      rate: 0.75,
+      pitch: 0.85,
+      volume: 0.9,
+    });
+  }, [voiceOn]);
 
   const speakPhase = useCallback((phase: TrainingPhase) => {
     speak(t(phase));
@@ -179,17 +147,11 @@ export const useTrainingAudio = () => {
   const setCueMode = useCallback((mode: CueMode) => {
     persistCueMode(mode);
     setCueModeState(mode);
-    if (mode === "haptic") {
-      try {
-        window.speechSynthesis.cancel();
-      } catch { /* audio unavailable */ }
-    }
+    if (mode === "haptic") stopSpeaking();
   }, []);
 
   const cleanup = useCallback(() => {
-    try {
-      window.speechSynthesis.cancel();
-    } catch { /* audio unavailable */ }
+    stopSpeaking();
     if (musicRef.current) {
       musicRef.current.pause();
       musicRef.current = null;

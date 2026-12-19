@@ -154,6 +154,19 @@
   }
 }
 
+/* Top clearance for page chrome (.app-container, .safe-area-top, toasts, the
+   map overlay). On web and iOS it is exactly the safe-area inset. Edge-to-edge
+   Android (class set by initNativeUi) adds room: its inset hugs the status-bar
+   icons, so content placed right at it looked jammed against the clock. iOS
+   insets already include that room. Capacitor's --safe-area-inset-top is the
+   native measurement, kept as a floor in case a WebView reports env() short. */
+:root {
+  --app-safe-top: env(safe-area-inset-top, 0px);
+}
+html.android-edge-to-edge {
+  --app-safe-top: calc(max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px)) + 0.75rem);
+}
+
 @layer base {
   * {
     @apply border-border;
@@ -394,7 +407,7 @@
     /* The single place the 37 AppLayout pages get their notch clearance. Was pt-4,
        a flat 16px that only looked right because WKWebView's content inset was
        silently doing the real work. */
-    padding-top: max(env(safe-area-inset-top), 1rem);
+    padding-top: max(var(--app-safe-top), 1rem);
     /* Clears the floating bottom nav, which now sits a real home-indicator inset
        above the edge instead of the 14px fallback. */
     padding-bottom: calc(6rem + env(safe-area-inset-bottom));
@@ -467,7 +480,7 @@
      the status bar, which is what a native title bar does. ChatThread referenced
      this class for weeks while it did not exist. */
   .safe-area-top {
-    padding-top: max(12px, env(safe-area-inset-top));
+    padding-top: max(12px, var(--app-safe-top));
   }
 }
 

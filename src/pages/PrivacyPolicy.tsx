@@ -35,7 +35,8 @@ const PrivacyPolicy = () => {
   }, [language, policy.pageTitle]);
 
   return (
-    <div className="min-h-screen bg-background">
+    // Status-bar clearance in the apps; 0 on the website.
+    <div className="min-h-screen bg-background" style={{ paddingTop: "var(--app-safe-top)" }}>
       <div className="max-w-3xl mx-auto px-6 py-8">
         <Button
           variant="ghost"

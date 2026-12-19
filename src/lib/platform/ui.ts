@@ -10,6 +10,10 @@ import { isNative, isAndroid, isIOS } from "./capabilities";
 export async function initNativeUi(): Promise<void> {
   if (!isNative) return;
 
+  // CSS hook for --app-safe-top (index.css): Android-only extra room under the
+  // status bar. Web and iOS never get this class.
+  if (androidEdgeToEdge()) document.documentElement.classList.add("android-edge-to-edge");
+
   try {
     const { StatusBar, Style } = await import("@capacitor/status-bar");
     // Edge-to-edge Android picks the style per page (syncStatusBarToRoute).
@@ -17,7 +21,10 @@ export async function initNativeUi(): Promise<void> {
     if (isAndroid) {
       // iOS uses viewport-fit=cover + safe-area insets instead of an explicit colour.
       await StatusBar.setBackgroundColor({ color: "#0b1a24" });
-      await StatusBar.setOverlaysWebView({ overlay: true });
+      // Draw under the status bar only where the page learns how tall it is.
+      // Below WebView 140 the insets read 0: Android 15+ pads the WebView
+      // anyway, but Android 14 and older would put every page under the clock.
+      await StatusBar.setOverlaysWebView({ overlay: androidEdgeToEdge() });
     }
   } catch {
     /* no-op */
